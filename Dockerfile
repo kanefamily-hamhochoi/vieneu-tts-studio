@@ -17,23 +17,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install uv for fast, reproducible Python dependency management
+# Install uv for fast Python package installation
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /app
 
-# Install torch-free CPU dependencies (+ PDF extraction) first for better layer caching
-COPY pyproject.toml uv.lock README_PYPI.md LICENSE ./
-RUN uv sync --no-dev --extra pdf --no-install-project
-
-# Copy application source & assets (including bundled sample voices)
-COPY config.yaml ./
+# Create isolated venv and copy project source
+COPY pyproject.toml README_PYPI.md LICENSE config.yaml ./
 COPY src ./src
 COPY apps ./apps
 COPY examples ./examples
 
-# Install local package in editable/non-dev mode
-RUN uv sync --no-dev --extra pdf
+# Install ONLY the lightweight torch-free CPU core + PDF support (skips legacy/GPU extras)
+RUN uv venv /app/.venv && \
+    uv pip install --python /app/.venv/bin/python --no-cache ".[pdf]"
 
 EXPOSE 7860
 
