@@ -260,7 +260,46 @@ class BaseVieneuTTS(ABC):
                 except ImportError:
                     codes = np.array(codes, dtype=np.int64)
 
-        return {"codes": codes, "text": voice_data["text"]}
+        return {"codes": codes, "text": voice_data.get("text", "")}
+
+    def add_voice(self, name: str, ref_audio: Union[str, Path], *, denoise: bool = True,
+                  use_ref_codes: bool = True, description: str = "", gender: str = "",
+                  style: str = "tu_nhien", ref_text: str = "", save: bool = False, **kwargs) -> str:
+        """Register a custom voice under ``name``."""
+        if not name or not str(name).strip():
+            raise ValueError("Tên giọng không được để trống.")
+        name = str(name).strip()
+        codes = self.encode_reference(ref_audio)
+        self._preset_voices[name] = {
+            "description": description,
+            "gender": gender,
+            "style": style,
+            "text": ref_text,
+            "codes": codes,
+        }
+        if not self._default_voice:
+            self._default_voice = name
+        if save:
+            self.save_voices()
+        return name
+
+    def save_voices(self, path: Optional[Union[str, Path]] = None) -> str:
+        """Persist preset voices to JSON."""
+        path = Path(path) if path else (self.assets_dir / "voices.json")
+        presets = {}
+        for n, v in self._preset_voices.items():
+            codes = v.get("codes")
+            entry = dict(v)
+            if hasattr(codes, "tolist"):
+                entry["codes"] = codes.tolist()
+            presets[n] = entry
+        data = {
+            "spec": "vieneu.voice.presets",
+            "default_voice": self._default_voice,
+            "presets": presets
+        }
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        return str(path)
 
     def get_ref_phonemes(self, ref_text: str) -> str:
         """

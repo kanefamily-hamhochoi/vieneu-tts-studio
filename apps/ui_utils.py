@@ -1,9 +1,51 @@
+import os
 import time
 import gc
 import sys
+import uuid
+import tempfile
 import gradio as gr
 import soundfile as sf
 from functools import lru_cache
+
+# Dedicated directory for generated audio files (auto-cleaned to prevent disk buildup)
+TEMP_AUDIO_DIR = os.path.join(tempfile.gettempdir(), "vieneu_tts_outputs")
+os.makedirs(TEMP_AUDIO_DIR, exist_ok=True)
+
+
+def cleanup_old_temp_files(max_age_seconds: int = 1800) -> None:
+    """Remove generated WAV files older than `max_age_seconds` (default 30 min)."""
+    try:
+        now = time.time()
+        for name in os.listdir(TEMP_AUDIO_DIR):
+            path = os.path.join(TEMP_AUDIO_DIR, name)
+            if os.path.isfile(path) and (now - os.path.getmtime(path)) > max_age_seconds:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+
+
+def save_temp_wav(wav, sr: int, prefix: str = "vieneu") -> str:
+    """Save waveform to a clean temp WAV file and prune stale outputs."""
+    cleanup_old_temp_files()
+    os.makedirs(TEMP_AUDIO_DIR, exist_ok=True)
+    filename = f"{prefix}_{int(time.time())}_{uuid.uuid4().hex[:6]}.wav"
+    out_path = os.path.join(TEMP_AUDIO_DIR, filename)
+    sf.write(out_path, wav, sr)
+    return out_path
+
+
+def format_text_stats(text: str, max_chars: int = 256) -> str:
+    """Return a concise HTML status line showing character/word count and chunk estimate."""
+    t = (text or "").strip()
+    chars = len(t)
+    words = len(t.split()) if t else 0
+    chunks = max(1, (chars + max(1, int(max_chars)) - 1) // max(1, int(max_chars))) if chars else 0
+    return f'<div class="text-stats-bar">📝 {chars:,} ký tự · {words:,} từ · ~{chunks} đoạn xử lý</div>'
+
 
 def _format_duration(seconds: float) -> str:
     seconds = max(0, int(round(seconds)))
@@ -14,6 +56,7 @@ def _format_duration(seconds: float) -> str:
     if minutes:
         return f"{minutes}m {secs}s"
     return f"{secs}s"
+
 
 def _split_estimate_status(status: str) -> tuple[str, str]:
     if not isinstance(status, str):
@@ -35,6 +78,7 @@ def _split_estimate_status(status: str) -> tuple[str, str]:
             return status_text, estimate_text
 
     return status, ""
+
 
 def _extract_progress(status: str) -> tuple[str, int, int] | None:
     if not isinstance(status, str):
@@ -59,6 +103,7 @@ def _extract_progress(status: str) -> tuple[str, int, int] | None:
             return label, current, total
 
     return None
+
 
 def wrap_with_estimate(synthesize_fn):
     def wrapper(*args):
@@ -87,68 +132,90 @@ def wrap_with_estimate(synthesize_fn):
                         estimated_remaining = average_unit_duration * max(0, total - current + 1)
                         estimate_text = (
                             f"Ước tính còn lại: {_format_duration(estimated_remaining)}\n"
-                            f"Tổng: {_format_duration(estimated_total)}"
+                            f"Tổng dự kiến: {_format_duration(estimated_total)}"
                         )
 
             yield audio_path, status_text, estimate_text
     return wrapper
 
+
 def cleanup_gpu_memory():
-    """Aggressively cleanup GPU memory (CUDA, MPS, XPU)"""
-    if 'torch' in sys.modules:
+    """Aggressively cleanup GPU memory (CUDA, MPS, XPU)."""
+    if "torch" in sys.modules:
         import torch
-        if hasattr(torch, 'cuda') and torch.cuda.is_available():
+        if hasattr(torch, "cuda") and torch.cuda.is_available():
             torch.cuda.empty_cache()
             torch.cuda.synchronize()
-        if hasattr(torch, 'backends') and hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+        if hasattr(torch, "backends") and hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
             torch.mps.empty_cache()
-        if hasattr(torch, 'xpu') and torch.xpu.is_available():
+        if hasattr(torch, "xpu") and torch.xpu.is_available():
             torch.xpu.empty_cache()
             torch.xpu.synchronize()
     gc.collect()
 
+
 @lru_cache(maxsize=32)
 def get_ref_text_cached(text_path: str) -> str:
-    """Cache reference text loading"""
+    """Cache reference text loading."""
     with open(text_path, "r", encoding="utf-8") as f:
         return f.read()
 
+
 def on_codec_change(codec: str, current_mode: str):
-    is_onnx = "onnx" in codec.lower()
+    is_onnx = "onnx" in (codec or "").lower()
     if is_onnx and current_mode == "custom_mode":
         return gr.update(visible=False), gr.update(selected="preset_mode"), "preset_mode"
     return gr.update(visible=not is_onnx), gr.update(), current_mode
 
+
 def validate_audio_duration(audio_path):
     if not audio_path:
-        return gr.update(visible=False)
+        return gr.update(visible=False, value="")
     try:
         info = sf.info(audio_path)
-        if info.duration > 5.1:
-            return gr.update(
-                value=f"⚠️ **Cảnh báo:** Audio mẫu hiện tại dài {info.duration:.1f} giây. Để có kết quả clone giọng tối ưu, bạn nên sử dụng đoạn audio có độ dài lý tưởng từ **3 đến 5 giây**.",
-                visible=True
+        dur = info.duration
+        if 2.5 <= dur <= 8.5:
+            html = (
+                f'<div class="status-badge success-badge">'
+                f'✨ <b>Mẫu âm thanh chuẩn:</b> {dur:.1f}s (độ dài vàng 3–8s). Giọng clone sẽ đạt độ tự nhiên và trung thực cao nhất.'
+                f'</div>'
             )
-    except Exception:
-        pass
-    return gr.update(visible=False)
+            return gr.update(value=html, visible=True)
+        elif dur < 2.5:
+            html = (
+                f'<div class="status-badge warning-badge">'
+                f'⚠️ <b>Audio hơi ngắn:</b> {dur:.1f}s (dưới 2.5s). Nên chọn mẫu từ 3–8s để mô hình nắm bắt đầy đủ ngữ điệu.'
+                f'</div>'
+            )
+            return gr.update(value=html, visible=True)
+        else:
+            html = (
+                f'<div class="status-badge info-badge">'
+                f'ℹ️ <b>Audio dài:</b> {dur:.1f}s. Hệ thống sẽ tự động lấy đoạn đầu (~8s) để nhân bản giọng.'
+                f'</div>'
+            )
+            return gr.update(value=html, visible=True)
+    except Exception as e:
+        return gr.update(
+            value=f'<div class="status-badge warning-badge">⚠️ Không thể đọc file âm thanh: {e}</div>',
+            visible=True
+        )
+
 
 def on_custom_id_change(model_id):
-    # Auto detect LoRA and base model
     if model_id and "lora" in model_id.lower():
-        # Detect base model
         if "0.3" in model_id:
             base_model = "VieNeu-TTS-0.3B (GPU)"
         else:
             base_model = "VieNeu-TTS (GPU)"
-
         return (
             gr.update(visible=True, value=base_model),
-            gr.update(), gr.update()
+            gr.update(),
+            gr.update(),
         )
 
     return (
         gr.update(visible=False),
         gr.update(),
-        gr.update()
+        gr.update(),
     )

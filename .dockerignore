@@ -50,6 +50,7 @@ Thumbs.db
 # Audio files (except samples)
 *.wav
 !sample/*.wav
+!src/vieneu/assets/samples/*.wav
 outputs/
 
 # Temporary files

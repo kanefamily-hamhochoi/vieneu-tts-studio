@@ -2,156 +2,263 @@ import gradio as gr
 
 theme = gr.themes.Soft(
     primary_hue="indigo",
-    secondary_hue="cyan",
+    secondary_hue="sky",
     neutral_hue="slate",
-    font=[gr.themes.GoogleFont('Inter'), 'ui-sans-serif', 'system-ui'],
+    font=[gr.themes.GoogleFont("Inter"), "ui-sans-serif", "system-ui", "sans-serif"],
 ).set(
-    button_primary_background_fill="linear-gradient(90deg, #6366f1 0%, #0ea5e9 100%)",
-    button_primary_background_fill_hover="linear-gradient(90deg, #4f46e5 0%, #0284c7 100%)",
+    button_primary_background_fill="linear-gradient(135deg, #4f46e5 0%, #0284c7 100%)",
+    button_primary_background_fill_hover="linear-gradient(135deg, #4338ca 0%, #0369a1 100%)",
+    button_primary_text_color="#ffffff",
+    button_primary_border_color="transparent",
+    button_secondary_background_fill="*neutral_100",
+    button_secondary_background_fill_hover="*neutral_200",
+    block_radius="14px",
+    button_large_radius="12px",
+    input_radius="10px",
 )
 
 css = """
-.container { max-width: 1400px; margin: auto; }
+/* Container & Global */
+.container { max-width: 1320px; margin: 0 auto; padding: 8px 14px 24px; }
+body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+
+/* Modern Hero Header */
 .header-box {
     text-align: center;
-    margin-bottom: 25px;
-    padding: 25px;
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-    border-radius: 12px;
-    color: white !important;
+    margin-bottom: 16px;
+    padding: 22px 20px 18px;
+    background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #0c4a6e 100%);
+    border-radius: 18px;
+    color: #f8fafc !important;
+    box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.1);
 }
 .header-title {
-    font-size: 2.5rem;
+    font-size: 2.1rem;
     font-weight: 800;
-    color: white !important;
+    letter-spacing: -0.025em;
+    margin: 0 0 6px 0;
+    color: #ffffff !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
 }
 .gradient-text {
-    background: -webkit-linear-gradient(45deg, #60A5FA, #22D3EE);
+    background: linear-gradient(135deg, #38bdf8 0%, #a5b4fc 50%, #e879f9 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
-.header-icon {
-    color: white;
+.header-subtitle {
+    font-size: 0.95rem;
+    color: #cbd5e1 !important;
+    margin: 0 auto 14px;
+    max-width: 680px;
+    line-height: 1.5;
 }
-.status-box {
+.quick-steps {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.step-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #e2e8f0 !important;
+    font-size: 0.82rem;
     font-weight: 500;
-    border: 1px solid rgba(99, 102, 241, 0.1);
-    background: rgba(99, 102, 241, 0.03);
-    border-radius: 8px;
-}
-.status-box textarea {
-    text-align: center;
-    font-family: inherit;
-}
-.estimate-box {
-    font-weight: 500;
-    border: 1px solid rgba(99, 102, 241, 0.1);
-    background: rgba(99, 102, 241, 0.03);
-    border-radius: 8px;
-}
-.estimate-box textarea {
-    text-align: center;
-    font-family: inherit;
 }
 .model-card-content {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;
-    gap: 15px;
-    font-size: 0.9rem;
-    text-align: center;
-    color: white !important;
+    gap: 14px;
+    font-size: 0.8rem;
+    color: #94a3b8 !important;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 .model-card-item {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 6px;
-    color: white !important;
-}
-.model-card-item strong {
-    color: white !important;
-}
-.model-card-item span {
-    color: white !important;
+    gap: 5px;
 }
 .model-card-link {
-    color: #60A5FA;
+    color: #7dd3fc !important;
     text-decoration: none;
-    font-weight: 500;
-    transition: color 0.2s;
+    font-weight: 600;
+    transition: color 0.15s ease;
 }
 .model-card-link:hover {
-    color: #22D3EE;
+    color: #bae6fd !important;
     text-decoration: underline;
 }
-.warning-banner {
-    background-color: #fffbeb;
-    border: 1px solid #fef3c7;
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 20px;
-}
-.warning-banner-title {
-    color: #92400e;
-    font-weight: 700;
-    font-size: 1.1rem;
+
+/* Status Badges */
+.status-badge {
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 0.86rem;
+    line-height: 1.45;
+    margin: 6px 0;
     display: flex;
     align-items: center;
     gap: 8px;
+}
+.success-badge {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    color: #059669;
+}
+.warning-badge {
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: #d97706;
+}
+.info-badge {
+    background: rgba(59, 130, 246, 0.12);
+    border: 1px solid rgba(59, 130, 246, 0.32);
+    color: #2563eb;
+}
+
+/* Model Readiness Bar */
+.model-status-bar {
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color-primary);
+    background: var(--block-background-fill);
+    font-size: 0.9rem;
     margin-bottom: 12px;
 }
-.warning-banner-grid {
-    display: flex;
-    gap: 15px;
-    flex-wrap: wrap;
-}
-.warning-banner-item {
-    flex: 1;
-    min-width: 240px;
-    background: #fef3c7;
-    padding: 12px;
-    border-radius: 8px;
-    border: 1px solid #fde68a;
-}
-.warning-banner-item strong {
-    color: #b45309;
-    display: block;
+
+/* Text Stats Pill */
+.text-stats-bar {
+    font-size: 0.8rem;
+    color: var(--body-text-color-subdued);
+    text-align: right;
+    margin-top: -6px;
     margin-bottom: 4px;
-    font-size: 0.95rem;
 }
-.warning-banner-content {
-    color: #78350f;
+
+/* Quick Prompt & Emotion Chips */
+.chip-btn {
+    font-size: 0.82rem !important;
+    padding: 4px 10px !important;
+    border-radius: 9999px !important;
+    border: 1px solid rgba(99, 102, 241, 0.25) !important;
+    background: rgba(99, 102, 241, 0.06) !important;
+    transition: all 0.15s ease !important;
+    min-width: auto !important;
+}
+.chip-btn:hover {
+    background: rgba(99, 102, 241, 0.16) !important;
+    border-color: rgba(99, 102, 241, 0.45) !important;
+    transform: translateY(-1px);
+}
+.emotion-btn {
+    font-size: 0.82rem !important;
+    padding: 4px 10px !important;
+    border-radius: 9999px !important;
+    background: rgba(236, 72, 153, 0.08) !important;
+    border: 1px solid rgba(236, 72, 153, 0.28) !important;
+    color: #db2777 !important;
+    transition: all 0.15s ease !important;
+    min-width: auto !important;
+}
+.emotion-btn:hover {
+    background: rgba(236, 72, 153, 0.18) !important;
+    transform: translateY(-1px);
+}
+
+/* Output & Action Styling */
+.output-panel {
+    border-radius: 16px;
+    border: 1px solid var(--border-color-primary);
+    background: var(--block-background-fill);
+    padding: 16px;
+}
+.status-box, .estimate-box {
+    font-weight: 500;
+    border-radius: 10px;
+}
+.status-box textarea, .estimate-box textarea {
+    font-family: inherit;
     font-size: 0.9rem;
-    line-height: 1.5;
-}
-.warning-banner-content b {
-    color: #451a03;
-    background: rgba(251, 191, 36, 0.2);
-    padding: 1px 4px;
-    border-radius: 4px;
 }
 .script-box textarea {
     font-family: 'Inter', sans-serif;
     line-height: 1.6;
 }
-.speaker-table {
+.primary-action-btn {
+    font-size: 1rem !important;
+    font-weight: 700 !important;
+    padding: 12px 18px !important;
+    box-shadow: 0 6px 18px -4px rgba(79, 70, 229, 0.45) !important;
+}
+.download-btn {
+    font-weight: 600 !important;
+}
+
+/* Tips Card */
+.tips-card {
+    border-radius: 12px;
+    border: 1px solid var(--border-color-primary);
+    background: var(--background-fill-secondary);
+    padding: 12px 14px;
     margin-top: 10px;
+    font-size: 0.83rem;
+    line-height: 1.55;
+    color: var(--body-text-color-subdued);
+}
+.tips-card b {
+    color: var(--body-text-color);
+}
+
+/* Save Voice Card */
+.btn-save-voice {
+    background: linear-gradient(135deg, #4f46e5 0%, #0284c7 100%) !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    border-radius: 10px !important;
+}
+
+@media (max-width: 768px) {
+    .header-title { font-size: 1.6rem; }
+    .header-box { padding: 16px 12px; }
+    .container { padding: 6px 8px 16px; }
 }
 """
 
 head_html = """
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦜</text></svg>">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎙️</text></svg>">
 """
 
-DEFAULT_TEXT_GPU = "Hà Nội, trái tim của Việt Nam, là một thành phố ngàn năm văn hiến với bề dày lịch sử và văn hóa độc đáo. Bước chân trên những con phố cổ kính quanh Hồ Hoàn Kiếm, du khách như được du hành ngược thời gian, chiêm ngưỡng kiến trúc Pháp cổ điển hòa quyện với nét kiến trúc truyền thống Việt Nam. Mỗi con phố trong khu phố cổ mang một tên gọi đặc trưng, phản ánh nghề thủ công truyền thống từng thịnh hành nơi đây như phố Hàng Bạc, Hàng Đào, Hàng Mã. Ẩm thực Hà Nội cũng là một điểm nhấn đặc biệt, từ tô phở nóng hổi buổi sáng, bún chả thơm lừng trưa hè, đến chè Thái ngọt ngào chiều thu. Những món ăn dân dã này đã trở thành biểu tượng của văn hóa ẩm thực Việt, được cả thế giới yêu mến. Người Hà Nội nổi tiếng với tính cách hiền hòa, lịch thiệp nhưng cũng rất cầu toàn trong từng chi tiết nhỏ, từ cách pha trà sen cho đến cách chọn hoa sen tây để thưởng trà."
-DEFAULT_TEXT_TURBO = (
-    "Trước đây, hệ thống điện chủ yếu sử dụng direct current, nhưng Tesla đã chứng minh rằng alternating current is more efficient for long-distance transmission. Nhờ đó, điện có thể được truyền đi xa hơn với ít tổn thất năng lượng hơn. Đây là một bước tiến cực kỳ quan trọng trong ngành điện.\n\n"
-    "Một trong những phát minh nổi tiếng của ông là Tesla coil, một thiết bị có thể tạo ra điện áp rất cao và những tia sét nhân tạo. This device is still used today in demonstrations và trong một số ứng dụng nghiên cứu. Khi nhìn thấy những tia điện này, nhiều người cảm thấy vừa ấn tượng vừa hơi đáng sợ."
+DEFAULT_TEXT_GPU = (
+    "Hà Nội, trái tim của Việt Nam, là một thành phố ngàn năm văn hiến với bề dày lịch sử "
+    "và văn hóa độc đáo. Bước chân trên những con phố cổ kính quanh Hồ Hoàn Kiếm, du khách "
+    "như được du hành ngược thời gian, chiêm ngưỡng kiến trúc Pháp cổ điển hòa quyện với nét "
+    "kiến trúc truyền thống Việt Nam."
 )
 
-# v3 Turbo demo text — khoe giọng tự nhiên + tag cảm xúc [cười] (tính năng mới, thử nghiệm).
+DEFAULT_TEXT_TURBO = (
+    "Trước đây, hệ thống điện chủ yếu sử dụng direct current, nhưng Tesla đã chứng minh rằng "
+    "alternating current is more efficient for long-distance transmission. Nhờ đó, điện có thể "
+    "được truyền đi xa hơn với ít tổn thất năng lượng hơn."
+)
+
 DEFAULT_TEXT_V3 = (
-    "Xin chào mọi người! [hắng giọng] Như bạn đang nghe thấy đấy, tốc độ xử lý của mình cực kỳ nhanh và mượt mà, giúp phản hồi gần như ngay lập tức theo thời gian thực. Chính vì vậy, mình rất phù hợp để ứng dụng trực tiếp vào các hệ thống Chatbot thông minh, trợ lý ảo, hoặc làm tổng đài viên tự động cho các doanh nghiệp. Tiện lợi quá đúng không ạ? [cười] Hi vọng phiên bản nâng cấp v3 này sẽ mang lại trải nghiệm tuyệt vời cho dự án của bạn."
+    "Xin chào mọi người! [hắng giọng] Đây là VieNeu-TTS v3 Turbo — công cụ chuyển văn bản "
+    "thành giọng nói tiếng Việt siêu tự nhiên với chất lượng âm thanh 48kHz. "
+    "Bạn có thể chọn giọng đọc có sẵn, nhân bản giọng của chính mình chỉ từ vài giây thu âm, "
+    "hoặc tạo cả một đoạn hội thoại podcast cực kỳ sống động! [cười]"
 )

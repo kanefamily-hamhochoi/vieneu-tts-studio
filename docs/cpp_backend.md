@@ -2,9 +2,12 @@
 
 VieNeu-TTS supports an ultra-fast, lightweight, and torch-free C++ backend mode using the `audio.cpp` model engine. 
 
-By leveraging the GGUF model quantization and C++ execution, this backend achieves:
-- **Instant model load & warmup times** (<0.08s compared to ~11s in PyTorch/ONNX).
-- **Sub-second audio generation** (RTF ~ 0.24, which is **4x faster than real-time** on commodity CPU).
+> [!NOTE]
+> **Platform Support**: The C++ backend currently supports Linux environments (including WSL2 on Windows) where the `audiocpp_cli` binary can be compiled via `scripts/build_linux.sh`.
+
+By leveraging GGUF model quantization and C++ execution, this backend achieves:
+- **Instant model load & warmup times** (<0.08s compared to ~11s in PyTorch/ONNX) due to lazy `mmap` loading.
+- **Sub-second audio generation** (RTF ~ 0.24, which is **4× faster than real-time** on commodity CPU, ~1.7× faster than ONNX int8).
 - **Minimal memory footprints** suitable for offline or low-powered environments.
 
 ## 📊 Performance Benchmarks
@@ -13,13 +16,13 @@ The following benchmark compares the native CPU backends of VieNeu-TTS v3 Turbo 
 
 | Metric | Native PyTorch CPU | Upstream ONNX CPU (`onnx_int8`) | Upstream ONNX CPU (`onnx_update` / FP32) | C++ CPU (`audio.cpp`) |
 | :--- | :---: | :---: | :---: | :---: |
-| **Model Load Time** | `9.30 seconds` | `8.93 seconds` | `17.04 seconds` | **`Instant (<0.01s)`** |
+| **Model Load Time** | `9.30 seconds` | `8.93 seconds` | `17.04 seconds` | **`Instant (<0.01s)`**¹ |
 | **First Run (Warmup)** | `1.70 seconds` | `1.57 seconds` | `1.40 seconds` | **`0.07 seconds`** |
 | **Inference Time (Avg)** | `1.58 seconds` | `1.51 seconds` | `2.80 seconds` | **`0.89 seconds`** |
-| **Real-Time Factor (RTF)** | `0.44` | `0.43` | `0.80` | **`0.24`** *(4x faster)* |
+| **Real-Time Factor (RTF)** | `0.44` | `0.43` | `0.80` | **`0.24`** *(4× faster than real-time)* |
 | **Combined Load+Warmup** | `11.00 seconds` | `10.50 seconds` | `18.44 seconds` | **`0.08 seconds`** |
 
-> 💡 *Note: The C++ backend achieves sub-second overall latency and instant startup out-of-the-box by avoiding Python interpreter and engine runtime initialization times, making it perfect for real-time edge integration.*
+> ¹ *Note: The C++ backend achieves sub-second overall latency and instant startup out-of-the-box by avoiding Python interpreter and engine runtime initialization times and leveraging GGUF lazy `mmap` loading, making it perfect for real-time edge integration.*
 
 ---
 
@@ -27,12 +30,15 @@ The following benchmark compares the native CPU backends of VieNeu-TTS v3 Turbo 
 
 ### 1. Clone and Build the C++ Engine
 
-Clone the C++ model runner repository and build the target binary:
+Clone the C++ model runner repository, check out the pinned release commit (which integrates the VieNeu-TTS v3 Turbo model family), and build the target binary:
 
 ```bash
 # Clone the repository
 git clone https://github.com/0xShug0/audio.cpp.git
 cd audio.cpp
+
+# Check out the pinned commit with merged VieNeu-TTS support
+git checkout f18f22c8b54c4cb1bc9d5b644778f380a81924ff
 
 # Compile for CPU backend (use --backend cuda for GPU builds)
 ./scripts/build_linux.sh --backend cpu --target audiocpp_cli
@@ -51,6 +57,7 @@ mkdir -p models/VieNeu-TTS-v3-Turbo
 wget -O models/VieNeu-TTS-v3-Turbo/model.gguf \
   https://huggingface.co/phuocnguyen90/VieNeu-TTS-v3-Turbo-GGUF/resolve/main/model.gguf
 ```
+*(Note: Work is underway to mirror these GGUF weights directly under the official `pnnbao-ump` Hugging Face namespace).*
 
 ---
 
@@ -65,9 +72,12 @@ from vieneu import Vieneu
 # (Auto-discovers the C++ binary and GGUF model if cloned to standard paths)
 tts = Vieneu(mode="cpp")
 
-# Run inference
-text = "Xin chào thế giới. Đây là bản thử nghiệm."
-audio = tts.infer(text)
+# Run inference with default reference audio or preset voice
+text = "Xin chào thế giới. Đây là bản thử nghiệm chạy trên C++ backend."
+audio = tts.infer(text, voice="Bình")
+
+# Or provide a custom reference audio file
+audio = tts.infer(text, ref_audio="path/to/sample.wav")
 
 # Save output audio
 tts.save(audio, "output_cpp.wav")

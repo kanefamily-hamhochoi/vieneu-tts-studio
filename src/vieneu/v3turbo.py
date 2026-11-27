@@ -110,20 +110,31 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         for name, v in data.get("presets", {}).items():
             emb = v.get("speaker_emb")
             codes = v.get("codes")
-            self._preset_voices[name] = {
-                "description": v.get("description", ""),
-                "gender": v.get("gender", ""),
-                "style": v.get("style", self.default_style),
-                "speaker_emb": np.asarray(emb, dtype=np.float32) if emb is not None else None,
-                "codes": np.asarray(codes, dtype=np.int64) if codes is not None else None,
-            }
+            entry = dict(v)
+            entry["description"] = v.get("description", "")
+            entry["gender"] = v.get("gender", "")
+            entry["style"] = v.get("style", self.default_style)
+            entry["speaker_emb"] = np.asarray(emb, dtype=np.float32) if emb is not None else None
+            entry["codes"] = np.asarray(codes, dtype=np.int64) if codes is not None else None
+            self._preset_voices[name] = entry
         self._default_voice = data.get("default_voice")
         logger.info(f"📢 Loaded {len(self._preset_voices)} preset voices (default: {self._default_voice})")
 
     def list_preset_voices(self) -> List[tuple]:
-        """Return ``[(label, voice_id), ...]`` for the built-in voices."""
-        return [(f"{n} — {v['description']}" if v["description"] else n, n)
-                for n, v in self._preset_voices.items()]
+        """Return ``[(label, voice_id), ...]`` for built-in and saved voices."""
+        _BUILTIN_NAMES = {
+            "Minh Đức", "Thanh Bình", "Thái Sơn", "Quang Sơn", "Phạm Tuyên",
+            "Xuân Vĩnh", "Minh Triết", "Mai Anh", "Trúc Ly", "Đoan Trang",
+            "Thực Đoan", "Ngọc Linh", "Ngọc Trân", "Thùy Dung"
+        }
+        res = []
+        for n, v in self._preset_voices.items():
+            desc = v.get("description", "")
+            is_custom = v.get("custom", False) or (n not in _BUILTIN_NAMES)
+            prefix = "⭐ [Đã lưu] " if is_custom else ""
+            label = f"{prefix}{n} — {desc}" if desc else f"{prefix}{n}"
+            res.append((label, n))
+        return res
 
     def get_preset_voice(self, voice_name: Optional[str] = None) -> dict:
         name = voice_name or self._default_voice
@@ -159,7 +170,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
 
     def add_voice(self, name: str, ref_audio: Union[str, Path], *, denoise: bool = True,
                   use_ref_codes: bool = True, description: str = "", gender: str = "",
-                  style: str = "tu_nhien", save: bool = False) -> str:
+                  style: str = "tu_nhien", region: str = "", podcast: bool = True,
+                  save: bool = False) -> str:
         """Register a custom voice under ``name`` for use as ``infer(..., voice=name)``.
 
         ``ref_audio`` is enrolled once (denoised + trimmed, then speaker embedding +
@@ -168,11 +180,14 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         """
         if not name or not str(name).strip():
             raise ValueError("Tên giọng không được để trống.")
+        name = str(name).strip()
         speaker_emb, ref_codes = self.engine.prepare_reference(
             str(ref_audio), denoise=denoise, use_ref_codes=use_ref_codes)
         self._preset_voices[name] = {
             "description": description,
             "gender": gender,
+            "region": region,
+            "podcast": podcast,
             "style": style,
             "speaker_emb": np.asarray(speaker_emb, dtype=np.float32),
             "codes": None if ref_codes is None else np.asarray(ref_codes, dtype=np.int64),
@@ -181,7 +196,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             self._default_voice = name
         if save:
             self.save_voices()
-        logger.info(f"➕ Added voice '{name}'.")
+        logger.info(f"➕ Added voice '{name}' (saved={save}).")
         return name
 
     def remove_voice(self, name: str, save: bool = False) -> None:
@@ -200,16 +215,22 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         for n, v in self._preset_voices.items():
             emb = v.get("speaker_emb")
             codes = v.get("codes")
-            presets[n] = {
-                "description": v.get("description", ""),
-                "gender": v.get("gender", ""),
-                "style": v.get("style", self.default_style),
-                "speaker_emb": [round(float(x), 6) for x in np.asarray(emb).reshape(-1)] if emb is not None else None,
-                "codes": np.asarray(codes, dtype=int).tolist() if codes is not None else None,
-            }
-        data = {"meta": {"note": "v3 turbo voices: speaker embedding + reference codes"},
-                "default_voice": self._default_voice, "presets": presets}
-        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            entry = dict(v)
+            entry["description"] = v.get("description", "")
+            entry["gender"] = v.get("gender", "")
+            entry["style"] = v.get("style", self.default_style)
+            entry["speaker_emb"] = [round(float(x), 6) for x in np.asarray(emb).reshape(-1)] if emb is not None else None
+            entry["codes"] = np.asarray(codes, dtype=int).tolist() if codes is not None else None
+            presets[n] = entry
+        data = {
+            "meta": {
+                "note": "v3 turbo voices: speaker embedding + reference codes",
+                "count": len(presets)
+            },
+            "default_voice": self._default_voice,
+            "presets": presets
+        }
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         logger.info(f"💾 Saved {len(presets)} voices → {path}")
         return str(path)
 
