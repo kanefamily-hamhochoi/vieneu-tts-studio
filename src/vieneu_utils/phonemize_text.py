@@ -316,14 +316,21 @@ def normalize_to_chunks_v3_with_gaps(
         )
     else:
         normalizer = _get_normalizer()
-        rebuilt = []
-        for i, part in enumerate(_EMOTION_SPLIT_RE.split(text)):
-            if i % 2 == 1:
-                tok = _emotion_tag_token(part)
-                rebuilt.append(tok if tok is not None else part)
-            elif part.strip():
-                rebuilt.append(normalizer.normalize(part, punc_norm=False))
-        normalized = " ".join(p for p in rebuilt if p)
+        norm_paras = []
+        for para in RE_NEWLINE_SPLIT.split(text):
+            if not para.strip():
+                continue
+            rebuilt = []
+            for i, part in enumerate(_EMOTION_SPLIT_RE.split(para)):
+                if i % 2 == 1:
+                    tok = _emotion_tag_token(part)
+                    rebuilt.append(tok if tok is not None else part)
+                elif part.strip():
+                    rebuilt.append(normalizer.normalize(part, punc_norm=False))
+            joined = " ".join(p for p in rebuilt if p)
+            if joined:
+                norm_paras.append(joined)
+        normalized = "\n".join(norm_paras)
 
     chunks, gaps = split_text_into_chunks_with_gaps(normalized, max_chars=max_chars)
     chunks = [punc_norm(c) for c in chunks]

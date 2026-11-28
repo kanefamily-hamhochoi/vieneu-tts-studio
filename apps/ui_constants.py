@@ -178,6 +178,20 @@ body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
     background: rgba(236, 72, 153, 0.18) !important;
     transform: translateY(-1px);
 }
+.pause-btn {
+    font-size: 0.82rem !important;
+    padding: 4px 10px !important;
+    border-radius: 9999px !important;
+    background: rgba(14, 165, 233, 0.08) !important;
+    border: 1px solid rgba(14, 165, 233, 0.30) !important;
+    color: #0284c7 !important;
+    transition: all 0.15s ease !important;
+    min-width: auto !important;
+}
+.pause-btn:hover {
+    background: rgba(14, 165, 233, 0.18) !important;
+    transform: translateY(-1px);
+}
 
 /* Output & Action Styling */
 .output-panel {

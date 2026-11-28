@@ -1,5 +1,12 @@
 import sys
 import io
+import os as _os
+
+# Ensure local `src/` takes precedence over any older site-packages install
+_SRC_DIR = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "src")
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
 if sys.platform == "win32":
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -33,6 +40,7 @@ fitz = None
 from apps.ui_utils import (
     TEMP_AUDIO_DIR,
     save_temp_wav,
+    save_temp_srt,
     format_text_stats,
     _format_duration,
     _split_estimate_status,
@@ -42,6 +50,15 @@ from apps.ui_utils import (
     on_codec_change,
     validate_audio_duration,
     on_custom_id_change
+)
+from vieneu_utils.audio_postprocess import (
+    LOUDNESS_PRESETS,
+    PAUSE_PROFILES,
+    apply_pronunciation_overrides,
+    assemble_segments_audio,
+    build_srt_from_segments,
+    master_audio_loudness,
+    parse_script_with_smart_pauses,
 )
 from apps.ui_constants import (
     theme,
@@ -860,10 +877,19 @@ def resolve_voice_id(v_id: str) -> str:
 STYLE_LABEL_TO_KEY = {"Tự nhiên": "tu_nhien", "Tin tức": "tin_tuc", "Kể chuyện": "doc_truyen"}
 
 
+def _resolve_loudness_targets(loudness_mode: str) -> tuple[float | None, float]:
+    default_pair = (-16.0, -1.5)
+    return LOUDNESS_PRESETS.get(loudness_mode, default_pair)
+
+
 def synthesize_speech(text: str, voice_choice: str, custom_audio, custom_text: str,
                       mode_tab: str, generation_mode: str, use_batch: bool, max_batch_size_run: int,
                       temperature: float, max_chars_chunk: int,
-                      style_choice: str = "Tự nhiên", denoise_ref: bool = True, session_id: str = None):
+                      style_choice: str = "Tự nhiên", denoise_ref: bool = True, session_id: str = None,
+                      pause_sentence: float = 0.28, pause_ellipsis: float = 0.85,
+                      pause_paragraph: float = 0.65, pause_section: float = 1.60,
+                      loudness_mode: str = "📱 TikTok / YouTube (-16 LUFS · Chống rè -1.5 dBTP)",
+                      pronunciation_rules: str = ""):
     """Synthesis with optimization support and max batch size control"""
     global tts, current_backbone, current_codec, model_loaded, using_lmdeploy
     
@@ -949,55 +975,72 @@ def synthesize_speech(text: str, voice_choice: str, custom_audio, custom_text: s
         # to single-utterance generation on CPU / 1 chunk / batching disabled.
         if "v3" in (current_backbone or "").lower():
             _t0 = time.time()
-            yield None, "⏳ Đang tổng hợp (v3 Turbo)..."
+            yield None, "⏳ Đang phân tích kịch bản & ngắt nghỉ thông minh (v3 Turbo)...", None
             sr_v3 = getattr(tts, "sample_rate", 48000)
+            srt_path_v3 = None
+            lufs_badge = ""
             try:
                 from vieneu_utils.phonemize_text import phonemize_text_with_emotions
 
-                # Chia chunk theo TEXT đã normalize (giống v2-gpu, không vụn), giữ
-                # inline cues; phonemize TỪNG chunk khi dựng request.
-                v3_chunks, v3_gaps = normalize_to_chunks_v3_with_gaps(raw_text, max_chars=max_chars_chunk)
+                segments = parse_script_with_smart_pauses(
+                    raw_text,
+                    max_chars=max_chars_chunk,
+                    sentence_pause=float(pause_sentence),
+                    ellipsis_pause=float(pause_ellipsis),
+                    paragraph_pause=float(pause_paragraph),
+                    section_pause=float(pause_section),
+                    honor_ellipsis=True,
+                )
+                if not segments:
+                    yield None, "⚠️ Không tìm thấy nội dung văn bản hợp lệ để đọc.", None
+                    return
+
+                # Expand each ScriptSegment into normalized sub-chunks <= max_chars_chunk while tracking owner segment
+                flat_chunks: list[str] = []
+                chunk_owner: list[int] = []
+                for seg_idx, seg in enumerate(segments):
+                    tts_ready = apply_pronunciation_overrides(seg.tts_text, pronunciation_rules)
+                    sub_norm = normalize_to_chunks_v3(tts_ready, max_chars=max_chars_chunk)
+                    for sc in sub_norm:
+                        if sc and sc.strip():
+                            flat_chunks.append(sc)
+                            chunk_owner.append(seg_idx)
+
+                if not flat_chunks:
+                    yield None, "⚠️ Không có câu thoại nào để tổng hợp.", None
+                    return
+
                 v3_bs = max(1, int(max_batch_size_run)) if use_batch else 1
                 v3_engine_dev = getattr(getattr(tts, "engine", None), "device", None)
                 v3_can_batch = (
-                    v3_bs > 1 and len(v3_chunks) > 1
+                    v3_bs > 1 and len(flat_chunks) > 1
                     and v3_engine_dev is not None and v3_engine_dev.type == "cuda"
                 )
 
+                flat_wavs: list[np.ndarray] = []
                 if v3_can_batch:
                     from vieneu.v3_turbo_serve import V3TurboBatchEngine
                     if getattr(tts, "_v3_batch_engine", None) is None:
                         tts._v3_batch_engine = V3TurboBatchEngine(tts.engine)
-                    v3_wavs = []
-                    for i in range(0, len(v3_chunks), v3_bs):
+                    for i in range(0, len(flat_chunks), v3_bs):
                         if _STOP_EVENT.is_set():
-                            yield None, "⏹️ Đã dừng tạo giọng nói."
+                            yield None, "⏹️ Đã dừng tạo giọng nói.", None
                             return
-                        group = v3_chunks[i:i + v3_bs]
-                        yield None, f"⚡ v3 Turbo: lô {i // v3_bs + 1} ({len(group)} đoạn, batch size {v3_bs})..."
-                        # group là các TEXT chunk -> phonemize từng cái (giữ inline cues).
+                        group = flat_chunks[i:i + v3_bs]
+                        yield None, f"⚡ v3 Turbo: lô {i // v3_bs + 1} ({len(group)} đoạn, batch size {v3_bs})...", None
                         reqs = [{"phonemes": phonemize_text_with_emotions(c), "speaker_emb": v3_speaker_emb,
                                  "ref_codes": ref_codes, "style": style_key, "use_ref_codes": True} for c in group]
-                        v3_wavs.extend(tts._v3_batch_engine.generate_batch(
+                        flat_wavs.extend(tts._v3_batch_engine.generate_batch(
                             reqs, temperature=temperature, max_new_frames=300))
-                    wav = join_audio_chunks(v3_wavs, sr=sr_v3, silence_ps=gaps_to_silence(v3_gaps))
                 else:
-                    # CPU (ONNX) hoặc GPU khi tắt batch: xử lý TUẦN TỰ từng đoạn.
-                    # Gọi engine 1 lần / đoạn (giống nhánh batch nhưng tuần tự) để có
-                    # ĐÚNG 1 wav / đoạn -> khớp với v3_gaps khi join, đồng thời báo cho
-                    # người dùng đang xử lý đến đoạn nào + ước tính thời gian còn lại —
-                    # quan trọng trên CPU vì mỗi đoạn có thể mất nhiều giây.
-                    # (KHÔNG enumerate tts.infer(): infer() trả về 1 mảng đã ghép sẵn,
-                    #  lặp qua nó sẽ ra từng sample numpy.float32 -> len() ném lỗi.)
-                    total_v3 = len(v3_chunks)
-                    v3_wavs = []
+                    total_v3 = len(flat_chunks)
                     chunk_durations = []
                     last_t = time.time()
-                    for i, chunk in enumerate(v3_chunks):
+                    for i, chunk in enumerate(flat_chunks):
                         if _STOP_EVENT.is_set():
-                            yield None, "⏹️ Đã dừng tạo giọng nói."
+                            yield None, "⏹️ Đã dừng tạo giọng nói.", None
                             return
-                        yield None, f"⏳ v3 Turbo: Đang xử lý đoạn {i + 1}/{total_v3}..."
+                        yield None, f"⏳ v3 Turbo: Đang xử lý đoạn {i + 1}/{total_v3}...", None
                         ph = phonemize_text_with_emotions(chunk)
                         chunk_wav = tts.engine.infer(
                             phonemes=ph, speaker_emb=v3_speaker_emb, ref_codes=ref_codes,
@@ -1006,8 +1049,7 @@ def synthesize_speech(text: str, voice_choice: str, custom_audio, custom_text: s
                         now = time.time()
                         chunk_durations.append(now - last_t)
                         last_t = now
-                        if chunk_wav is not None and len(chunk_wav) > 0:
-                            v3_wavs.append(chunk_wav)
+                        flat_wavs.append(chunk_wav if (chunk_wav is not None and len(chunk_wav) > 0) else np.zeros(0, dtype=np.float32))
                         done = i + 1
                         if done < total_v3:
                             avg = sum(chunk_durations) / len(chunk_durations)
@@ -1016,18 +1058,51 @@ def synthesize_speech(text: str, voice_choice: str, custom_audio, custom_text: s
                                 f"⏳ v3 Turbo: Đã xong {done}/{total_v3} đoạn "
                                 f"(ước tính còn lại: {_format_duration(eta)})... "
                                 f"đang xử lý đoạn {done + 1}/{total_v3}"
-                            )
-                    wav = join_audio_chunks(v3_wavs, sr=sr_v3, silence_ps=gaps_to_silence(v3_gaps))
+                            ), None
+
+                # Group sub-chunk waveforms back per ScriptSegment
+                seg_wav_groups: list[list[np.ndarray]] = [[] for _ in segments]
+                for w_item, owner_idx in zip(flat_wavs, chunk_owner):
+                    if w_item is not None and len(w_item) > 0:
+                        seg_wav_groups[owner_idx].append(w_item)
+
+                seg_wavs: list[np.ndarray] = []
+                for grp in seg_wav_groups:
+                    if not grp:
+                        seg_wavs.append(np.zeros(0, dtype=np.float32))
+                    elif len(grp) == 1:
+                        seg_wavs.append(grp[0])
+                    else:
+                        seg_wavs.append(join_audio_chunks(grp, sr=sr_v3, silence_p=0.06))
+
+                wav, seg_timings = assemble_segments_audio(
+                    seg_wavs, [s.pause_after for s in segments], sr=sr_v3
+                )
+
+                # Apply optional watermark BEFORE mastering so limiter guarantees zero clipping
+                if wav is not None and len(wav) > 0 and hasattr(tts, "_apply_watermark"):
+                    wav = tts._apply_watermark(wav)
+
+                # Apply broadcast / TikTok loudness normalization & -1.5 dBTP anti-clipping limiter
+                if wav is not None and len(wav) > 0:
+                    yield None, "🎚️ Đang chuẩn hóa âm lượng & tạo phụ đề .SRT...", None
+                    target_lufs, ceiling_db = _resolve_loudness_targets(loudness_mode)
+                    wav, l_stats = master_audio_loudness(
+                        wav, sr_v3, target_lufs=target_lufs, ceiling_db=ceiling_db
+                    )
+                    lufs_badge = f" · Âm lượng: {l_stats['output_lufs']} LUFS (Đỉnh {l_stats['peak_db']} dBFS)"
+                    srt_text = build_srt_from_segments([s.raw_text for s in segments], seg_timings)
+                    srt_path_v3 = save_temp_srt(srt_text, prefix="vieneu_v3")
             except Exception as e:
-                yield None, f"❌ Lỗi tổng hợp (v3 Turbo): {str(e)}"
+                yield None, f"❌ Lỗi tổng hợp (v3 Turbo): {str(e)}", None
                 return
             if wav is None or len(wav) == 0:
-                yield None, "❌ Không sinh được audio nào."
+                yield None, "❌ Không sinh được audio nào.", None
                 return
             out_path_v3 = save_temp_wav(wav, sr_v3, prefix="vieneu_v3")
             _dt = time.time() - _t0
-            _spd = f", Tốc độ: {len(wav)/sr_v3/_dt:.2f}x realtime" if _dt > 0 else ""
-            yield out_path_v3, f"✅ Hoàn tất! (v3 Turbo · 48kHz · Thời gian: {_dt:.2f}s{_spd})"
+            _spd = f" · {len(wav)/sr_v3/_dt:.2f}x realtime" if _dt > 0 else ""
+            yield out_path_v3, f"✅ Hoàn tất! (48kHz · {_dt:.1f}s{_spd}{lufs_badge})", srt_path_v3
             cleanup_gpu_memory()
             return
         # ========================== end v3 TURBO BRANCH ======================
@@ -1165,15 +1240,17 @@ def synthesize_speech(text: str, voice_choice: str, custom_audio, custom_text: s
             # Default silence=0.15s to match SDK
             silence_p = 0.15 if not is_v2_turbo else 0.0 # Turbo adds silence internally
             final_wav = join_audio_chunks(all_wavs, sr=sr, silence_p=silence_p)
-            
+            target_lufs, ceiling_db = _resolve_loudness_targets(loudness_mode)
+            final_wav, l_stats = master_audio_loudness(final_wav, sr, target_lufs=target_lufs, ceiling_db=ceiling_db)
+
             output_path = save_temp_wav(final_wav, sr, prefix="vieneu_std")
-            
+
             process_time = time.time() - start_time
             backend_info = f" (Backend: {'LMDeploy 🚀' if using_lmdeploy else 'Standard 📦'})"
             speed_info = f", Tốc độ: {len(final_wav)/sr/process_time:.2f}x realtime" if process_time > 0 else ""
-            
-            
-            yield output_path, f"✅ Hoàn tất! (Thời gian: {process_time:.2f}s{speed_info}){backend_info}"
+            lufs_info = f" · {l_stats['output_lufs']} LUFS (Đỉnh {l_stats['peak_db']} dBFS)"
+
+            yield output_path, f"✅ Hoàn tất! (Thời gian: {process_time:.2f}s{speed_info}{lufs_info}){backend_info}", None
             
             # Cleanup memory
             if using_lmdeploy and hasattr(tts, 'cleanup_memory'):
@@ -1355,8 +1432,13 @@ def synthesize_speech(text: str, voice_choice: str, custom_audio, custom_text: s
 synthesize_speech_with_estimate = wrap_with_estimate(synthesize_speech)
 
 def synthesize_conversation_with_empty_estimate(*args):
-    for audio_path, status in synthesize_conversation(*args):
-        yield audio_path, status, ""
+    for item in synthesize_conversation(*args):
+        if len(item) == 3:
+            audio_path, status, srt_path = item
+        else:
+            audio_path, status = item
+            srt_path = None
+        yield audio_path, status, "", srt_path
 
 # --- CANCELLATION ---
 # threading.Event is a mutable object: never reassigned, always the same reference.
@@ -1365,7 +1447,9 @@ _STOP_EVENT = threading.Event()
 
 # --- 3. CONVERSATION LOGIC ---
 
-def _synthesize_conversation_v3(lines, mapping, temperature, max_chars_chunk, silence_duration):
+def _synthesize_conversation_v3(lines, mapping, temperature, max_chars_chunk, silence_duration,
+                                loudness_mode="📱 TikTok / YouTube (-16 LUFS · Chống rè -1.5 dBTP)",
+                                pronunciation_rules=""):
     """v3 Turbo conversation: batch the WHOLE conversation at batch size 32.
 
     Unlike the v2 path (sequential, one turn at a time), every turn is split into
@@ -1407,31 +1491,39 @@ def _synthesize_conversation_v3(lines, mapping, temperature, max_chars_chunk, si
     dev = getattr(getattr(tts, "engine", None), "device", None)
     is_cuda = dev is not None and getattr(dev, "type", None) == "cuda"
     if not is_cuda:
-        all_wavs = []
+        turn_wavs = []
+        turn_labels = []
         for li, line in enumerate(lines):
             if _STOP_EVENT.is_set():
-                yield None, "⏹️ Đã dừng hội thoại."
+                yield None, "⏹️ Đã dừng hội thoại.", None
                 return
             cfg = mapping.get(line['speaker'].lower())
             v_id = (cfg or {}).get('voice') or tts._default_voice
-            yield None, f"⏳ [{li+1}/{len(lines)}] {line['speaker']}: {line['text'][:30]}..."
+            yield None, f"⏳ [{li+1}/{len(lines)}] {line['speaker']}: {line['text'][:30]}...", None
             try:
-                wav = tts.infer(line['text'], voice=v_id, style="tu_nhien",
+                tts_line = apply_pronunciation_overrides(line['text'], pronunciation_rules)
+                wav = tts.infer(tts_line, voice=v_id, style="tu_nhien",
                                 temperature=temperature, max_chars=max_chars_chunk)
             except Exception as e:
                 print(f"❌ Lỗi câu {li+1}: {e}")
                 continue
             if wav is not None and len(wav):
-                all_wavs.append(wav)
-                if li < len(lines) - 1 and silence_duration > 0:
-                    all_wavs.append(np.zeros(int(sr * silence_duration), dtype=np.float32))
-        if not all_wavs:
-            yield None, "❌ Không thể tạo được âm thanh nào!"
+                turn_wavs.append(wav)
+                turn_labels.append(f"{line['speaker']}: {line['text']}")
+        if not turn_wavs:
+            yield None, "❌ Không thể tạo được âm thanh nào!", None
             return
-        yield None, "🪄 Đang ghép nối âm thanh..."
-        final_wav = np.concatenate(all_wavs)
+        yield None, "🎚️ Đang ghép nối, chuẩn hóa âm lượng & tạo phụ đề .SRT...", None
+        pauses = [float(silence_duration) if i < len(turn_wavs) - 1 else 0.15 for i in range(len(turn_wavs))]
+        final_wav, timings = assemble_segments_audio(turn_wavs, pauses, sr=sr)
+        target_lufs, ceiling_db = _resolve_loudness_targets(loudness_mode)
+        final_wav, l_stats = master_audio_loudness(final_wav, sr, target_lufs=target_lufs, ceiling_db=ceiling_db)
         conv_out_path = save_temp_wav(final_wav, sr, prefix="vieneu_conv")
-        yield conv_out_path, f"✅ Hoàn tất hội thoại! ({len(lines)} câu · {time.time()-t0:.1f}s · 48kHz)"
+        conv_srt_path = save_temp_srt(build_srt_from_segments(turn_labels, timings), prefix="vieneu_conv")
+        yield conv_out_path, (
+            f"✅ Hoàn tất hội thoại! ({len(turn_wavs)} câu · {time.time()-t0:.1f}s · "
+            f"{l_stats['output_lufs']} LUFS · Đỉnh {l_stats['peak_db']} dBFS)"
+        ), conv_srt_path
         cleanup_gpu_memory()
         return
 
@@ -1478,24 +1570,31 @@ def _synthesize_conversation_v3(lines, mapping, temperature, max_chars_chunk, si
     for w, li in zip(wavs_flat, req_line):
         by_line[li].append(w)
 
-    all_wavs = []
+    turn_wavs = []
+    turn_labels = []
     for li in range(len(lines)):
         lw = join_audio_chunks(by_line[li], sr=sr, silence_ps=gaps_to_silence(line_gaps.get(li, []))) if by_line[li] else None
         if lw is None or len(lw) == 0:
             continue
-        all_wavs.append(lw)
-        if li < len(lines) - 1 and silence_duration > 0:
-            all_wavs.append(np.zeros(int(sr * silence_duration), dtype=np.float32))
+        turn_wavs.append(lw)
+        turn_labels.append(f"{lines[li]['speaker']}: {lines[li]['text']}")
 
-    if not all_wavs:
-        yield None, "❌ Không thể tạo được âm thanh nào!"
+    if not turn_wavs:
+        yield None, "❌ Không thể tạo được âm thanh nào!", None
         return
 
-    yield None, "🪄 Đang ghép nối âm thanh..."
-    final_wav = np.concatenate(all_wavs)
+    yield None, "🎚️ Đang ghép nối, chuẩn hóa âm lượng & tạo phụ đề .SRT...", None
+    pauses = [float(silence_duration) if i < len(turn_wavs) - 1 else 0.15 for i in range(len(turn_wavs))]
+    final_wav, timings = assemble_segments_audio(turn_wavs, pauses, sr=sr)
+    target_lufs, ceiling_db = _resolve_loudness_targets(loudness_mode)
+    final_wav, l_stats = master_audio_loudness(final_wav, sr, target_lufs=target_lufs, ceiling_db=ceiling_db)
     conv_batch_out = save_temp_wav(final_wav, sr, prefix="vieneu_conv_batch")
+    conv_batch_srt = save_temp_srt(build_srt_from_segments(turn_labels, timings), prefix="vieneu_conv")
     elapsed = time.time() - t0
-    yield conv_batch_out, f"✅ Hoàn tất hội thoại! ({len(lines)} câu, {len(reqs)} đoạn, {elapsed:.1f}s, batch 32)"
+    yield conv_batch_out, (
+        f"✅ Hoàn tất hội thoại! ({len(turn_wavs)} câu · {elapsed:.1f}s · "
+        f"{l_stats['output_lufs']} LUFS · Đỉnh {l_stats['peak_db']} dBFS)"
+    ), conv_batch_srt
     cleanup_gpu_memory()
 
 
@@ -1517,6 +1616,8 @@ def synthesize_conversation(
     temperature       = args[MAX_SPEAKERS * 2 + 1]
     max_chars_chunk   = args[MAX_SPEAKERS * 2 + 2]
     session_id        = args[MAX_SPEAKERS * 2 + 3] if len(args) > MAX_SPEAKERS * 2 + 3 else None
+    loudness_mode     = args[MAX_SPEAKERS * 2 + 4] if len(args) > MAX_SPEAKERS * 2 + 4 else "📱 TikTok / YouTube (-16 LUFS · Chống rè -1.5 dBTP)"
+    pronunciation_rules = args[MAX_SPEAKERS * 2 + 5] if len(args) > MAX_SPEAKERS * 2 + 5 else ""
 
     global tts, model_loaded, using_lmdeploy
     
@@ -1563,7 +1664,8 @@ def synthesize_conversation(
     # 2b. v3 Turbo: batch toàn bộ hội thoại (bs=32), bất kể speaker thay đổi.
     if "v3" in (current_backbone or "").lower():
         yield from _synthesize_conversation_v3(
-            lines, mapping, temperature, max_chars_chunk, silence_duration
+            lines, mapping, temperature, max_chars_chunk, silence_duration,
+            loudness_mode=loudness_mode, pronunciation_rules=pronunciation_rules,
         )
         return
 
@@ -1799,6 +1901,14 @@ SAMPLE_FILES = {
 PROMPT_INTRO = "Xin chào các bạn! Đây là giọng nói được nhân bản hoàn toàn bằng trí tuệ nhân tạo VieNeu-TTS. [cười] Bạn thấy giọng này có tự nhiên và giống người thật không?"
 PROMPT_NEWS = "Bản tin công nghệ hôm nay: Mô hình chuyển văn bản thành giọng nói tiếng Việt VieNeu-TTS phiên bản 3 đã chính thức ra mắt với khả năng nhân bản giọng siêu tốc và biểu cảm phong phú."
 PROMPT_STORY = "Ngày xửa ngày xưa, ở một thung lũng thanh bình ven sông, có một người thợ mộc già luôn ấp ủ ước mơ chế tạo ra những món đồ chơi biết nói. [thở dài] Thời gian trôi qua, ước mơ ấy đã thành hiện thực."
+PROMPT_MEDITATION = (
+    "Bài học một: Trở về với hơi thở.\n"
+    "Hãy thả lỏng hai vai... khép nhẹ đôi mắt.\n"
+    "Hít vào thật sâu... [nghỉ 2.5s] Thở ra thật chậm... [nghỉ 2.5s]\n"
+    "---\n"
+    "Bài học hai: Nuôi dưỡng sự an yên.\n"
+    "Giữ cho tâm trí thật tĩnh lặng, chăm sóc từng khoảnh khắc hiện tại [thở dài] thật nhẹ nhàng."
+)
 
 def load_sample_audio(sample_name):
     wav_path = SAMPLE_FILES.get(sample_name)
@@ -1982,7 +2092,13 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             btn_tag_laugh_preset = gr.Button("😄 + [cười]", size="sm", elem_classes=["emotion-btn"])
                             btn_tag_sigh_preset = gr.Button("😮‍💨 + [thở dài]", size="sm", elem_classes=["emotion-btn"])
                             btn_tag_throat_preset = gr.Button("🗣️ + [hắng giọng]", size="sm", elem_classes=["emotion-btn"])
+                            btn_pause_1s_preset = gr.Button("⏸️ + [nghỉ 1s]", size="sm", elem_classes=["pause-btn"])
+                            btn_pause_25s_preset = gr.Button("🧘 + [nghỉ 2.5s]", size="sm", elem_classes=["pause-btn"])
+                            btn_pause_sec_preset = gr.Button("🎬 + Ngắt mục (---)", size="sm", elem_classes=["pause-btn"])
+
+                        with gr.Row():
                             btn_prompt_intro_preset = gr.Button("👋 Mẫu chào", size="sm", elem_classes=["chip-btn"])
+                            btn_prompt_med_preset = gr.Button("🧘 Mẫu thiền / thở", size="sm", elem_classes=["chip-btn"])
                             btn_prompt_news_preset = gr.Button("📰 Mẫu tin tức", size="sm", elem_classes=["chip-btn"])
                             btn_prompt_story_preset = gr.Button("📖 Mẫu truyện", size="sm", elem_classes=["chip-btn"])
                             btn_clear_preset = gr.Button("🗑️ Xóa", size="sm", elem_classes=["chip-btn"])
@@ -2061,7 +2177,13 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             btn_tag_laugh = gr.Button("😄 + [cười]", size="sm", elem_classes=["emotion-btn"])
                             btn_tag_sigh = gr.Button("😮‍💨 + [thở dài]", size="sm", elem_classes=["emotion-btn"])
                             btn_tag_throat = gr.Button("🗣️ + [hắng giọng]", size="sm", elem_classes=["emotion-btn"])
+                            btn_pause_1s_clone = gr.Button("⏸️ + [nghỉ 1s]", size="sm", elem_classes=["pause-btn"])
+                            btn_pause_25s_clone = gr.Button("🧘 + [nghỉ 2.5s]", size="sm", elem_classes=["pause-btn"])
+                            btn_pause_sec_clone = gr.Button("🎬 + Ngắt mục (---)", size="sm", elem_classes=["pause-btn"])
+
+                        with gr.Row():
                             btn_prompt_intro = gr.Button("👋 Mẫu chào", size="sm", elem_classes=["chip-btn"])
+                            btn_prompt_med = gr.Button("🧘 Mẫu thiền / thở", size="sm", elem_classes=["chip-btn"])
                             btn_prompt_news = gr.Button("📰 Mẫu tin tức", size="sm", elem_classes=["chip-btn"])
                             btn_prompt_story = gr.Button("📖 Mẫu truyện", size="sm", elem_classes=["chip-btn"])
                             btn_clear_clone = gr.Button("🗑️ Xóa", size="sm", elem_classes=["chip-btn"])
@@ -2173,8 +2295,49 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                     visible=False
                 )
 
+                # --- PRODUCTION PACING & LOUDNESS BAR (Visible & Easy to Use) ---
+                with gr.Row():
+                    pause_profile_dd = gr.Dropdown(
+                        choices=list(PAUSE_PROFILES.keys()),
+                        value="Tự nhiên (Mặc định)",
+                        label="⏱️ Nhịp ngắt nghỉ (dấu '...' · xuống dòng · '---')",
+                        info="Tự động ngắt nhịp ở dấu '...', xuống đoạn, '---' và thẻ [nghỉ 2.5s].",
+                        scale=1,
+                    )
+                    loudness_preset_dd = gr.Dropdown(
+                        choices=list(LOUDNESS_PRESETS.keys()),
+                        value=list(LOUDNESS_PRESETS.keys())[0],
+                        label="🔊 Chuẩn âm lượng & Chống rè (Mastering)",
+                        info="Chuẩn TikTok/YouTube -16 LUFS, giới hạn đỉnh -1.5 dBTP không bị rè.",
+                        scale=1,
+                    )
+
                 # Global Generation Settings (Collapsed by default)
-                with gr.Accordion("🎛️ Tùy chỉnh nâng cao (Temperature, Độ dài đoạn)", open=False):
+                with gr.Accordion("🎛️ Tùy chỉnh chi tiết: Độ dài ngắt nghỉ · Từ điển phát âm · Temperature", open=False):
+                    gr.Markdown("**⏱️ Chỉnh chi tiết thời gian nghỉ (giây):** *(tự động cập nhật khi đổi Nhịp ngắt nghỉ phía trên)*")
+                    with gr.Row():
+                        pause_sentence_slider = gr.Slider(
+                            minimum=0.10, maximum=1.50, value=0.28, step=0.05,
+                            label="Nghỉ hết câu (.!?)",
+                        )
+                        pause_ellipsis_slider = gr.Slider(
+                            minimum=0.20, maximum=3.50, value=0.85, step=0.05,
+                            label="Nghỉ dấu lửng (... / …)",
+                        )
+                    with gr.Row():
+                        pause_paragraph_slider = gr.Slider(
+                            minimum=0.20, maximum=3.50, value=0.65, step=0.05,
+                            label="Nghỉ xuống dòng (Đoạn mới)",
+                        )
+                        pause_section_slider = gr.Slider(
+                            minimum=0.50, maximum=5.00, value=1.60, step=0.10,
+                            label="Nghỉ chuyển mục (---)",
+                        )
+                    pronunciation_rules_box = gr.Textbox(
+                        label="📖 Từ điển phát âm tùy chỉnh (chỉ áp dụng khi đọc, phụ đề .SRT vẫn giữ chữ gốc)",
+                        lines=2,
+                        placeholder="Mỗi dòng 1 quy tắc, ví dụ:\nTikTok = tích tóc\nan yên = an. yên",
+                    )
                     with gr.Row():
                         use_batch = gr.Checkbox(
                             value=True,
@@ -2202,19 +2365,20 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             info="Mặc định 256 ký tự/đoạn để tránh ngắt nghỉ bất thường."
                         )
 
-                # State to track current mode
+                # State to track current mode & latest SRT file
                 current_mode_state = gr.State("preset_mode")
+                srt_file_state = gr.State(None)
 
             # --- OUTPUT COLUMN (Scale 2) ---
             with gr.Column(scale=2, elem_classes=["output-panel"]):
-                gr.Markdown("### 🔊 Kết quả âm thanh")
+                gr.Markdown("### 🔊 Kết quả xuất bản (Audio & Phụ đề)")
                 audio_output = gr.Audio(
-                    label="Trình phát Audio (48kHz)",
+                    label="Trình phát Audio chuẩn hóa (48kHz)",
                     type="filepath",
                     autoplay=True
                 )
                 status_output = gr.Textbox(
-                    label="📊 Trạng thái xử lý",
+                    label="📊 Trạng thái & Thông số âm lượng (LUFS / dBFS)",
                     elem_classes="status-box",
                     value="✨ Sẵn sàng. Chọn giọng, nhập văn bản và nhấn Tạo giọng nói!",
                     lines=2,
@@ -2231,8 +2395,15 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                 )
                 with gr.Row():
                     download_btn = gr.DownloadButton(
-                        "📥 Tải xuống file WAV",
+                        "📥 Tải Audio (.WAV)",
                         variant="primary",
+                        visible=False,
+                        elem_classes="download-btn",
+                        scale=2,
+                    )
+                    download_srt_btn = gr.DownloadButton(
+                        "📝 Tải Phụ đề gốc (.SRT)",
+                        variant="secondary",
                         visible=False,
                         elem_classes="download-btn",
                         scale=2,
@@ -2241,10 +2412,11 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
 
                 gr.HTML("""
                 <div class="tips-card">
-                    <b>💡 Mẹo để giọng đọc tự nhiên nhất:</b><br>
-                    • Chèn tag <code>[cười]</code>, <code>[thở dài]</code>, <code>[hắng giọng]</code> vào văn bản để tạo cảm xúc.<br>
-                    • Dùng dấu phẩy (<code>,</code>) và dấu chấm (<code>.</code>) rõ ràng để ngắt nhịp tự nhiên.<br>
-                    • Khi nhân bản giọng, chọn đoạn thu âm <b>3–8 giây</b> ít tạp âm.<br>
+                    <b>💡 Hướng dẫn sản xuất Video / TikTok / Thiền:</b><br>
+                    • <b>Ngắt nghỉ tự nhiên:</b> Gõ <code>...</code> để nghỉ nhịp lửng, gõ dòng <code>---</code> để nghỉ chuyển bài/mục, hoặc chèn chính xác <code>[nghỉ 2.5s]</code> ở chỗ hít thở.<br>
+                    • <b>Chuẩn âm lượng TikTok:</b> Tự động cân bằng về <b>-16 LUFS</b> và khóa trần <b>-1.5 dBTP</b> (không bao giờ chạm ngưỡng gây rè).<br>
+                    • <b>Phụ đề .SRT chuẩn 100%:</b> Bấm <b>📝 Tải Phụ đề gốc (.SRT)</b> để lấy phụ đề khớp kịch bản gốc cho CapCut/Premiere (không lo máy nghe nhầm <i>giữ/dữ, chăm sóc/trăm sóc, an yên/anh yên</i>).<br>
+                    • <b>Cảm xúc AI:</b> Chèn <code>[cười]</code>, <code>[thở dài]</code>, <code>[hắng giọng]</code> trực tiếp vào câu.<br>
                     <span style="opacity: 0.75; font-size: 0.78rem;">🔒 Audio có đóng dấu bản quyền ẩn (Watermarker) để định danh AI.</span>
                 </div>
                 """)
@@ -2270,22 +2442,44 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
         btn_sample_doan.click(fn=lambda: load_sample_audio("Đoan (Nam - Nữ)"), outputs=[custom_audio, custom_text, cloning_warning_msg])
         btn_sample_tuyen.click(fn=lambda: load_sample_audio("Tuyên (Bắc - Nam)"), outputs=[custom_audio, custom_text, cloning_warning_msg])
 
-        # Connect emotion tags & quick prompts in Clone tab
+        def append_section_break(text):
+            t = (text or "").rstrip()
+            return (t + "\n---\n") if t else "---\n"
+
+        def on_pause_profile_change(profile_name):
+            s_p, e_p, p_p, sec_p = PAUSE_PROFILES.get(profile_name, (0.28, 0.85, 0.65, 1.60))
+            return gr.update(value=s_p), gr.update(value=e_p), gr.update(value=p_p), gr.update(value=sec_p)
+
+        pause_profile_dd.change(
+            fn=on_pause_profile_change,
+            inputs=[pause_profile_dd],
+            outputs=[pause_sentence_slider, pause_ellipsis_slider, pause_paragraph_slider, pause_section_slider],
+        )
+
+        # Connect emotion tags, pause tags & quick prompts in Clone tab
         btn_tag_laugh.click(fn=lambda t: append_emotion_tag(t, "[cười]"), inputs=[text_input_clone], outputs=[text_input_clone])
         btn_tag_sigh.click(fn=lambda t: append_emotion_tag(t, "[thở dài]"), inputs=[text_input_clone], outputs=[text_input_clone])
         btn_tag_throat.click(fn=lambda t: append_emotion_tag(t, "[hắng giọng]"), inputs=[text_input_clone], outputs=[text_input_clone])
+        btn_pause_1s_clone.click(fn=lambda t: append_emotion_tag(t, "[nghỉ 1s]"), inputs=[text_input_clone], outputs=[text_input_clone])
+        btn_pause_25s_clone.click(fn=lambda t: append_emotion_tag(t, "[nghỉ 2.5s]"), inputs=[text_input_clone], outputs=[text_input_clone])
+        btn_pause_sec_clone.click(fn=append_section_break, inputs=[text_input_clone], outputs=[text_input_clone])
 
         btn_prompt_intro.click(fn=lambda: PROMPT_INTRO, outputs=[text_input_clone])
+        btn_prompt_med.click(fn=lambda: PROMPT_MEDITATION, outputs=[text_input_clone])
         btn_prompt_news.click(fn=lambda: PROMPT_NEWS, outputs=[text_input_clone])
         btn_prompt_story.click(fn=lambda: PROMPT_STORY, outputs=[text_input_clone])
         btn_clear_clone.click(fn=lambda: "", outputs=[text_input_clone])
 
-        # Connect emotion tags & quick prompts in Preset tab
+        # Connect emotion tags, pause tags & quick prompts in Preset tab
         btn_tag_laugh_preset.click(fn=lambda t: append_emotion_tag(t, "[cười]"), inputs=[text_input_preset], outputs=[text_input_preset])
         btn_tag_sigh_preset.click(fn=lambda t: append_emotion_tag(t, "[thở dài]"), inputs=[text_input_preset], outputs=[text_input_preset])
         btn_tag_throat_preset.click(fn=lambda t: append_emotion_tag(t, "[hắng giọng]"), inputs=[text_input_preset], outputs=[text_input_preset])
+        btn_pause_1s_preset.click(fn=lambda t: append_emotion_tag(t, "[nghỉ 1s]"), inputs=[text_input_preset], outputs=[text_input_preset])
+        btn_pause_25s_preset.click(fn=lambda t: append_emotion_tag(t, "[nghỉ 2.5s]"), inputs=[text_input_preset], outputs=[text_input_preset])
+        btn_pause_sec_preset.click(fn=append_section_break, inputs=[text_input_preset], outputs=[text_input_preset])
 
         btn_prompt_intro_preset.click(fn=lambda: PROMPT_INTRO, outputs=[text_input_preset])
+        btn_prompt_med_preset.click(fn=lambda: PROMPT_MEDITATION, outputs=[text_input_preset])
         btn_prompt_news_preset.click(fn=lambda: PROMPT_NEWS, outputs=[text_input_preset])
         btn_prompt_story_preset.click(fn=lambda: PROMPT_STORY, outputs=[text_input_preset])
         btn_clear_preset.click(fn=lambda: "", outputs=[text_input_preset])
@@ -2550,18 +2744,20 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
         )
         
         def _prepare_generation_ui():
-            return gr.update(visible=False), gr.update(interactive=True)
+            return gr.update(visible=False), gr.update(visible=False), gr.update(interactive=True)
 
-        def _finish_generation_ui(audio_path):
+        def _finish_generation_ui(audio_path, srt_path):
             has_audio = bool(audio_path and os.path.exists(audio_path))
+            has_srt = bool(srt_path and os.path.exists(srt_path))
             return (
                 gr.update(value=audio_path, visible=has_audio) if has_audio else gr.update(visible=False),
+                gr.update(value=srt_path, visible=has_srt) if has_srt else gr.update(visible=False),
                 gr.update(interactive=False),
             )
 
         conv_start_ev = btn_generate_conv.click(
             fn=_prepare_generation_ui,
-            outputs=[download_btn, btn_stop],
+            outputs=[download_btn, download_srt_btn, btn_stop],
             queue=False,
         )
         conv_gen_event = conv_start_ev.then(
@@ -2570,14 +2766,14 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                     *speaker_name_boxes,
                     *speaker_voice_dds,
                     silence_slider, temperature_slider, max_chars_chunk_slider,
-                    session_id_state],
-            outputs=[audio_output, status_output, estimate_output],
+                    session_id_state, loudness_preset_dd, pronunciation_rules_box],
+            outputs=[audio_output, status_output, estimate_output, srt_file_state],
             concurrency_limit=1,
         )
         conv_gen_event.then(
             fn=_finish_generation_ui,
-            inputs=[audio_output],
-            outputs=[download_btn, btn_stop],
+            inputs=[audio_output, srt_file_state],
+            outputs=[download_btn, download_srt_btn, btn_stop],
             queue=False,
         )
 
@@ -2601,7 +2797,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
         # --- Voice Cloning Generation Handler ---
         clone_start_ev = btn_generate_clone.click(
             fn=_prepare_generation_ui,
-            outputs=[download_btn, btn_stop],
+            outputs=[download_btn, download_srt_btn, btn_stop],
             queue=False,
         )
         gen_event_clone = clone_start_ev.then(
@@ -2609,21 +2805,23 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
             inputs=[text_input_clone, voice_select, custom_audio, custom_text, gr.State("custom_mode"),
                     generation_mode, use_batch, max_batch_size_run,
                     temperature_slider, max_chars_chunk_slider,
-                    style_dropdown, denoise_checkbox, session_id_state],
-            outputs=[audio_output, status_output, estimate_output],
+                    style_dropdown, denoise_checkbox, session_id_state,
+                    pause_sentence_slider, pause_ellipsis_slider, pause_paragraph_slider, pause_section_slider,
+                    loudness_preset_dd, pronunciation_rules_box],
+            outputs=[audio_output, status_output, estimate_output, srt_file_state],
             concurrency_limit=1,
         )
         gen_event_clone.then(
             fn=_finish_generation_ui,
-            inputs=[audio_output],
-            outputs=[download_btn, btn_stop],
+            inputs=[audio_output, srt_file_state],
+            outputs=[download_btn, download_srt_btn, btn_stop],
             queue=False,
         )
 
         # --- Preset Voice Generation Handler ---
         preset_start_ev = btn_generate_preset.click(
             fn=_prepare_generation_ui,
-            outputs=[download_btn, btn_stop],
+            outputs=[download_btn, download_srt_btn, btn_stop],
             queue=False,
         )
         gen_event_preset = preset_start_ev.then(
@@ -2631,14 +2829,16 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
             inputs=[text_input_preset, voice_select, custom_audio, custom_text, gr.State("preset_mode"),
                     generation_mode, use_batch, max_batch_size_run,
                     temperature_slider, max_chars_chunk_slider,
-                    style_dropdown_preset, denoise_checkbox, session_id_state],
-            outputs=[audio_output, status_output, estimate_output],
+                    style_dropdown_preset, denoise_checkbox, session_id_state,
+                    pause_sentence_slider, pause_ellipsis_slider, pause_paragraph_slider, pause_section_slider,
+                    loudness_preset_dd, pronunciation_rules_box],
+            outputs=[audio_output, status_output, estimate_output, srt_file_state],
             concurrency_limit=1,
         )
         gen_event_preset.then(
             fn=_finish_generation_ui,
-            inputs=[audio_output],
-            outputs=[download_btn, btn_stop],
+            inputs=[audio_output, srt_file_state],
+            outputs=[download_btn, download_srt_btn, btn_stop],
             queue=False,
         )
 
@@ -2646,11 +2846,11 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
         def request_stop():
             print("🛑 STOP REQUESTED via button click.")
             _STOP_EVENT.set()
-            return None, "⏹️ Đã dừng tạo giọng nói.", "", gr.update(interactive=False), gr.update(visible=False)
+            return None, "⏹️ Đã dừng tạo giọng nói.", "", gr.update(interactive=False), gr.update(visible=False), gr.update(visible=False)
 
         btn_stop.click(
             fn=request_stop,
-            outputs=[audio_output, status_output, estimate_output, btn_stop, download_btn],
+            outputs=[audio_output, status_output, estimate_output, btn_stop, download_btn, download_srt_btn],
             cancels=[gen_event_clone, gen_event_preset, conv_gen_event],
             queue=False,
         )

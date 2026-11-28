@@ -7,6 +7,7 @@ import tempfile
 import gradio as gr
 import soundfile as sf
 from functools import lru_cache
+from typing import Optional
 
 # Dedicated directory for generated audio files (auto-cleaned to prevent disk buildup)
 TEMP_AUDIO_DIR = os.path.join(tempfile.gettempdir(), "vieneu_tts_outputs")
@@ -28,13 +29,26 @@ def cleanup_old_temp_files(max_age_seconds: int = 1800) -> None:
         pass
 
 
-def save_temp_wav(wav, sr: int, prefix: str = "vieneu") -> str:
-    """Save waveform to a clean temp WAV file and prune stale outputs."""
+def save_temp_wav(wav, sr: int, prefix: str = "vieneu", subtype: str = "PCM_16") -> str:
+    """Save waveform to a clean 16-bit PCM WAV file and prune stale outputs."""
     cleanup_old_temp_files()
     os.makedirs(TEMP_AUDIO_DIR, exist_ok=True)
     filename = f"{prefix}_{int(time.time())}_{uuid.uuid4().hex[:6]}.wav"
     out_path = os.path.join(TEMP_AUDIO_DIR, filename)
-    sf.write(out_path, wav, sr)
+    sf.write(out_path, wav, sr, subtype=subtype)
+    return out_path
+
+
+def save_temp_srt(srt_content: str, prefix: str = "vieneu_sub") -> Optional[str]:
+    """Save UTF-8 `.srt` subtitle file alongside generated audio."""
+    if not srt_content or not srt_content.strip():
+        return None
+    cleanup_old_temp_files()
+    os.makedirs(TEMP_AUDIO_DIR, exist_ok=True)
+    filename = f"{prefix}_{int(time.time())}_{uuid.uuid4().hex[:6]}.srt"
+    out_path = os.path.join(TEMP_AUDIO_DIR, filename)
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write(srt_content)
     return out_path
 
 
@@ -111,7 +125,13 @@ def wrap_with_estimate(synthesize_fn):
         total_unit_duration = 0.0
         completed_units = 0
 
-        for audio_path, status in synthesize_fn(*args):
+        for item in synthesize_fn(*args):
+            if len(item) == 3:
+                audio_path, status, srt_path = item
+            else:
+                audio_path, status = item
+                srt_path = None
+
             status_text, estimate_text = _split_estimate_status(status)
 
             if not estimate_text:
@@ -135,7 +155,7 @@ def wrap_with_estimate(synthesize_fn):
                             f"Tổng dự kiến: {_format_duration(estimated_total)}"
                         )
 
-            yield audio_path, status_text, estimate_text
+            yield audio_path, status_text, estimate_text, srt_path
     return wrapper
 
 
