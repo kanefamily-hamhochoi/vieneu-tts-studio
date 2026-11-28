@@ -1,26 +1,217 @@
 import gradio as gr
 
-theme = gr.themes.Soft(
-    primary_hue="indigo",
-    secondary_hue="sky",
+theme = gr.themes.Base(
+    primary_hue="violet",
+    secondary_hue="slate",
     neutral_hue="slate",
-    font=[gr.themes.GoogleFont("Inter"), "ui-sans-serif", "system-ui", "sans-serif"],
+    font=[gr.themes.GoogleFont("Inter"), "system-ui", "-apple-system", "sans-serif"],
+    font_mono=[gr.themes.GoogleFont("JetBrains Mono"), "ui-monospace", "monospace"],
 ).set(
-    button_primary_background_fill="linear-gradient(135deg, #4f46e5 0%, #0284c7 100%)",
-    button_primary_background_fill_hover="linear-gradient(135deg, #4338ca 0%, #0369a1 100%)",
-    button_primary_text_color="#ffffff",
+    body_background_fill="#0E121B",
+    body_background_fill_dark="#0E121B",
+    body_text_color="#E7EAF1",
+    body_text_color_dark="#E7EAF1",
+    body_text_color_subdued="#A3ABBD",
+    body_text_color_subdued_dark="#A3ABBD",
+    background_fill_primary="#161B27",
+    background_fill_primary_dark="#161B27",
+    background_fill_secondary="#1A2030",
+    background_fill_secondary_dark="#1A2030",
+    block_background_fill="#161B27",
+    block_background_fill_dark="#161B27",
+    block_border_color="#232A3A",
+    block_border_color_dark="#232A3A",
+    block_label_background_fill="transparent",
+    block_label_background_fill_dark="transparent",
+    block_label_text_color="#A3ABBD",
+    block_label_text_color_dark="#A3ABBD",
+    block_title_text_color="#E7EAF1",
+    block_title_text_color_dark="#E7EAF1",
+    input_background_fill="#1A2030",
+    input_background_fill_dark="#1A2030",
+    input_border_color="#2A3245",
+    input_border_color_dark="#2A3245",
+    input_border_color_focus="#6D4AFF",
+    input_border_color_focus_dark="#6D4AFF",
+    input_placeholder_color="#8A93A6",
+    input_placeholder_color_dark="#8A93A6",
+    border_color_primary="#232A3A",
+    border_color_primary_dark="#232A3A",
+    border_color_accent="#3A2F70",
+    border_color_accent_dark="#3A2F70",
+    color_accent="#6D4AFF",
+    color_accent_soft="#1D1838",
+    color_accent_soft_dark="#1D1838",
+    button_primary_background_fill="#6D4AFF",
+    button_primary_background_fill_dark="#6D4AFF",
+    button_primary_background_fill_hover="#7C5CFF",
+    button_primary_background_fill_hover_dark="#7C5CFF",
+    button_primary_text_color="#FFFFFF",
+    button_primary_text_color_dark="#FFFFFF",
     button_primary_border_color="transparent",
-    button_secondary_background_fill="*neutral_100",
-    button_secondary_background_fill_hover="*neutral_200",
+    button_primary_border_color_dark="transparent",
+    button_secondary_background_fill="#1A2030",
+    button_secondary_background_fill_dark="#1A2030",
+    button_secondary_background_fill_hover="#232B40",
+    button_secondary_background_fill_hover_dark="#232B40",
+    button_secondary_text_color="#E7EAF1",
+    button_secondary_text_color_dark="#E7EAF1",
+    button_secondary_border_color="#2A3245",
+    button_secondary_border_color_dark="#2A3245",
     block_radius="14px",
-    button_large_radius="12px",
+    button_large_radius="10px",
+    button_small_radius="7px",
     input_radius="10px",
 )
 
 css = """
+/* ==========================================================================
+   Design Tokens — Studio Tạo Giọng + Dựng Video MP4 (Spec Section 2)
+   ========================================================================== */
+:root,
+.dark,
+body,
+.gradio-container {
+    --bg: #0E121B;
+    --surface: #161B27;
+    --surface-2: #1A2030;
+    --surface-3: #11151F;
+    --border: #232A3A;
+    --border-strong: #2A3245;
+    --text: #E7EAF1;
+    --text-muted: #A3ABBD;
+    --text-subtle: #8A93A6;
+    --accent: #6D4AFF;
+    --accent-hover: #7C5CFF;
+    --accent-focus: #8B6CFF;
+    --accent-soft-bg: #1D1838;
+    --accent-soft-bg-2: #231C47;
+    --accent-text: #C9BCFF;
+    --accent-border: #3A2F70;
+    --success-bg: #12261F;
+    --success-text: #6EE7B7;
+    --success-dot: #34D399;
+    --warn-bg: #2A1F0E;
+    --warn-border: #574019;
+    --warn-text: #FCD34D;
+    --danger-bg: #24161A;
+    --danger-border: #5B2A2E;
+    --danger-text: #FCA5A5;
+    --tag-pause-bg: #1A2030;
+    --tag-pause-border: #2E3650;
+    --tag-pause-text: #C9D4FF;
+    --tag-emotion-bg: #24182A;
+    --tag-emotion-border: #4A2E3E;
+    --tag-emotion-text: #F9B4D0;
+
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    --radius-card: 14px;
+    --radius-input: 10px;
+    --radius-chip: 7px;
+    --radius-pill: 999px;
+
+    /* Sync Gradio internal CSS variables to dark tokens regardless of OS theme */
+    --body-background-fill: var(--bg) !important;
+    --background-fill-primary: var(--surface) !important;
+    --background-fill-secondary: var(--surface-2) !important;
+    --block-background-fill: var(--surface) !important;
+    --block-border-color: var(--border) !important;
+    --border-color-primary: var(--border) !important;
+    --input-background-fill: var(--surface-2) !important;
+    --input-border-color: var(--border-strong) !important;
+    --body-text-color: var(--text) !important;
+    --body-text-color-subdued: var(--text-muted) !important;
+    --block-label-text-color: var(--text-muted) !important;
+    --block-title-text-color: var(--text) !important;
+    --color-accent: var(--accent) !important;
+    --color-accent-soft: var(--accent-soft-bg) !important;
+    color-scheme: dark;
+}
+
+html,
+body,
+.gradio-container {
+    background: var(--bg) !important;
+    color: var(--text) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 15px;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+}
+
+.gradio-container {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
 /* Container & Global */
-.container { max-width: 1320px; margin: 0 auto; padding: 8px 14px 24px; }
-body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+.container {
+    max-width: 1440px !important;
+    margin: 0 auto !important;
+    padding: 20px 32px 36px !important;
+}
+
+/* Screen-reader only helper (Spec Section 6) */
+.sr-only {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+/* Accessible Focus Ring (Spec Section 6) */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid var(--accent-focus) !important;
+    outline-offset: 2px !important;
+}
+
+/* Global Gradio label / prose readability on dark surfaces */
+.gradio-container label span,
+.gradio-container .label-wrap span {
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 500;
+}
+.gradio-container .prose,
+.gradio-container .prose p,
+.gradio-container .prose li {
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.6;
+}
+.gradio-container .prose code {
+    font-family: var(--font-mono);
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--accent-text);
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 12.5px;
+}
+.gradio-container input:not([type="radio"]):not([type="checkbox"]):not([type="range"]),
+.gradio-container select,
+.gradio-container textarea {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+    border-radius: var(--radius-input) !important;
+}
+
 
 /* Modern Hero Header */
 .header-box {
@@ -376,7 +567,10 @@ STUDIO_TAB_NAV_JS = """
 
 head_html = """
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎙️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%236D4AFF%22 stroke-width=%222%22><rect x=%229%22 y=%222%22 width=%226%22 height=%2211%22 rx=%223%22/><path d=%22M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8%22/></svg>">
 """ + STUDIO_TAB_NAV_JS
 
 DEFAULT_TEXT_GPU = (
