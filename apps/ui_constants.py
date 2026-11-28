@@ -474,7 +474,7 @@ summary:focus-visible,
     gap: 16px !important;
 }
 #studio-right-col {
-    flex: 1 1 420px !important;
+    flex: 1 1 440px !important;
     min-width: 0 !important;
     gap: 16px !important;
     background: transparent !important;
@@ -628,13 +628,28 @@ summary:focus-visible,
     min-height: 44px !important;
 }
 
-/* Step 2: Voice Row (46px inputs) */
-#vid-voice-row {
+/* Step 2: Voice Row (46px inputs, full width without Gradio .form box) */
+#vid-voice-row,
+#vid-voice-row > .form {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    width: 100% !important;
     gap: 14px !important;
     align-items: flex-end !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
 }
-#vid-voice-select,
+#vid-voice-select {
+    flex: 3 1 280px !important;
+    min-width: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+}
 #vid-style-dd {
+    flex: 1 1 150px !important;
+    min-width: 140px !important;
     background: transparent !important;
     border: none !important;
     padding: 0 !important;
@@ -645,6 +660,7 @@ summary:focus-visible,
 #vid-style-dd .wrap-inner {
     min-height: 46px !important;
     background: var(--surface-2) !important;
+    border: 1px solid var(--border-strong) !important;
     border-radius: var(--radius-input) !important;
 }
 
@@ -704,7 +720,7 @@ summary:focus-visible,
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
     padding: 10px 14px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
@@ -732,7 +748,7 @@ summary:focus-visible,
     align-items: center;
     justify-content: center;
     height: 32px;
-    padding: 0 10px;
+    padding: 0 9px;
     border-radius: var(--radius-chip);
     font-family: var(--font-mono);
     font-size: 12px;
@@ -786,7 +802,8 @@ summary:focus-visible,
     background: rgba(109, 74, 255, 0.03) !important;
 }
 .script-editor-shell:focus-within {
-    border-color: var(--accent) !important;
+    border-color: var(--accent-focus) !important;
+    box-shadow: 0 0 0 2px var(--accent-focus) !important;
 }
 .script-editor-footer {
     display: flex;
@@ -1016,26 +1033,27 @@ summary:focus-visible,
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-input);
-    padding: 11px 12px;
+    padding: 10px 11px;
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
     gap: 4px;
     min-width: 0;
 }
 .metric-lbl {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 400;
     color: var(--text-muted);
     line-height: 1.35;
     overflow-wrap: anywhere;
 }
 .metric-val {
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
     color: var(--text);
     line-height: 1.35;
     font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
 }
 
 .prog-cap-note {
@@ -1263,9 +1281,12 @@ summary:focus-visible,
         font-size: 36px;
     }
 }
-@media (max-width: 419px) {
+@media (max-width: 480px) {
     .metrics-grid {
         grid-template-columns: 1fr;
+    }
+    .metric-val {
+        white-space: normal;
     }
 }
 
@@ -1367,18 +1388,19 @@ summary:focus-visible,
 }
 .dl-slot {
     min-height: 48px;
-    padding: 10px 10px;
+    padding: 10px 8px;
     border-radius: var(--radius-input);
     border: 1.5px dashed var(--border-strong);
     background: rgba(26, 32, 48, 0.35);
     color: var(--text-subtle);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 6px;
+    white-space: nowrap;
     cursor: not-allowed;
     transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
     text-align: center;
@@ -1912,6 +1934,18 @@ STUDIO_TAB_NAV_JS = r"""
   });
 
   document.addEventListener('keydown', (ev) => {
+    const activeTabBtn = ev.target.closest && ev.target.closest('.studio-tab-btn');
+    if (activeTabBtn && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) {
+      const visibleTabs = [...document.querySelectorAll('.studio-tab-btn')].filter(b => !b.hidden);
+      const idx = visibleTabs.indexOf(activeTabBtn);
+      if (idx !== -1 && visibleTabs.length > 1) {
+        ev.preventDefault();
+        const nextIdx = (idx + (ev.key === 'ArrowRight' ? 1 : visibleTabs.length - 1)) % visibleTabs.length;
+        visibleTabs[nextIdx].focus();
+        visibleTabs[nextIdx].click();
+      }
+      return;
+    }
     if (ev.key === 'Escape') {
       const modal = document.getElementById('studio-confirm-modal');
       if (modal && !modal.hidden) {
