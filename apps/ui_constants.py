@@ -467,82 +467,130 @@ summary:focus-visible,
     .container { padding: 6px 8px 16px; }
 }
 
-/* ---- 2×2 studio tab picker (replaces Gradio 5 & 6 overflowing tab bar) ---- */
+/* ---- Segmented Mode Tabs (Spec Section 4.2) ---- */
 #main-tabs > .tab-wrapper,
 #main-tabs > .tab-nav,
 #main-tabs > div > .tab-nav {
     display: none !important;
 }
-#studio-tab-nav-host { padding: 0 !important; border: none !important; background: transparent !important; }
+#main-tabs,
+#main-tabs > .tabitem,
+#main-tabs .tabitem {
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+}
+#studio-tab-nav-host {
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    margin: 0 0 20px 0 !important;
+}
 .studio-tab-nav {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: 1fr;
-    gap: 8px;
-    margin: 2px 0 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
 }
 .studio-tab-btn {
-    display: flex;
+    flex: 1 1 200px;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    min-height: 48px;
-    padding: 10px 12px;
-    border-radius: 12px;
-    border: 1px solid var(--border-color-primary, rgba(148,163,184,0.35));
-    background: var(--block-background-fill, rgba(30,41,59,0.6));
-    color: var(--body-text-color, #e2e8f0);
-    font-weight: 600;
-    font-size: 0.95rem;
-    line-height: 1.25;
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    font-size: 14px;
+    line-height: 1.3;
     text-align: center;
     cursor: pointer;
-    transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
-.studio-tab-btn:hover { border-color: var(--color-accent, #6366f1); }
-.studio-tab-btn:active { transform: translateY(1px); }
-.studio-tab-btn:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+.studio-tab-btn svg {
+    flex-shrink: 0;
+    opacity: 0.88;
+}
+.studio-tab-btn:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.04);
+}
 .studio-tab-btn[aria-selected="true"] {
-    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+    background: var(--accent);
     border-color: transparent;
-    color: #ffffff;
-    box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35);
+    color: #FFFFFF;
+    font-weight: 600;
 }
-.studio-tab-btn[hidden] { display: none; }
-@media (max-width: 480px) {
-    .studio-tab-btn { font-size: 0.82rem; min-height: 56px; padding: 8px; }
+.studio-tab-btn[aria-selected="true"] svg {
+    opacity: 1;
+}
+.studio-tab-btn[hidden] {
+    display: none !important;
+}
+@media (max-width: 699px) {
+    .studio-tab-btn {
+        flex: 1 1 calc(50% - 4px);
+        font-size: 13px;
+        padding: 8px 10px;
+    }
+}
+@media (max-width: 380px) {
+    .studio-tab-btn {
+        flex: 1 1 100%;
+    }
 }
 """
 
-# Order = layout: row 1 → Đọc văn bản | Tạo Video ; row 2 → Nhân bản giọng | Podcast.
-# `data-tab` is the Gradio Tab elem_id; its button is rendered with id "<elem_id>-button".
 STUDIO_TAB_NAV_HTML = """
-<div class="studio-tab-nav" role="tablist" aria-label="Chọn chức năng">
-  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-preset" aria-selected="true">👤 Đọc văn bản (Giọng có sẵn)</button>
-  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-video" aria-selected="false">🎬 Tạo Video TikTok / YouTube (.MP4)</button>
-  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-clone" aria-selected="false">🎙️ Nhân bản giọng nói (Voice Cloning)</button>
-  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-podcast" aria-selected="false">🎭 Hội thoại / Podcast</button>
+<div class="studio-tab-nav" role="tablist" aria-label="Chế độ Studio">
+  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-preset" aria-selected="false">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+    <span>Đọc văn bản</span>
+  </button>
+  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-video" aria-selected="true" aria-current="page">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="18" rx="3"/><polygon points="10 8.5 16 12 10 15.5 10 8.5"/></svg>
+    <span>Tạo Video TikTok / YouTube</span>
+  </button>
+  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-clone" aria-selected="false">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+    <span>Nhân bản giọng nói</span>
+  </button>
+  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-podcast" aria-selected="false">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>Hội thoại / Podcast</span>
+  </button>
 </div>
 """
 
-# Drives Gradio's real (hidden) tabs so all Tab.select handlers keep working, and mirrors
-# which tabs exist/are selected back onto the picker (backbones can hide Clone/Podcast).
 STUDIO_TAB_NAV_JS = """
 <script>
 (() => {
+  const TAB_HINTS = {
+    'tab-preset': 'Đọc văn bản',
+    'tab-video': 'Tạo Video',
+    'tab-clone': 'Nhân bản',
+    'tab-podcast': 'Hội thoại',
+  };
   const realTabButton = (tabId) => {
     const root = document.getElementById('main-tabs');
     if (!root) return null;
-    // Supports both Gradio 5 (#<id>-button / .overflow-dropdown) and Gradio 6 ([role="tab"] / aria-controls)
     const byId = [
       ...root.querySelectorAll('#' + tabId + '-button'),
       ...root.querySelectorAll('[role="tab"][aria-controls="' + tabId + '"]'),
       ...root.querySelectorAll('[data-tab-id="' + tabId + '"]'),
     ];
-    const label = (document.querySelector('.studio-tab-btn[data-tab="' + tabId + '"]') || {}).textContent;
-    const byLabel = label
+    const hint = TAB_HINTS[tabId] || '';
+    const byLabel = hint
       ? [...root.querySelectorAll('.overflow-dropdown button, .tab-nav button, [role="tab"]')]
-          .filter(b => b.textContent && b.textContent.trim() === label.trim())
+          .filter(b => b.textContent && b.textContent.includes(hint))
       : [];
     const usable = [...byId.filter(b => !b.closest('[aria-hidden="true"]')), ...byLabel, ...byId];
     return usable[0] || null;
@@ -560,7 +608,9 @@ STUDIO_TAB_NAV_JS = """
       btn.hidden = !exists;
       const selected = exists && isShown(p);
       btn.setAttribute('aria-selected', selected ? 'true' : 'false');
-      btn.tabIndex = selected ? 0 : -1;
+      if (selected) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+      btn.tabIndex = 0;
     });
   };
 

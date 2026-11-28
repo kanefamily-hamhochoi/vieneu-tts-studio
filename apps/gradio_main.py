@@ -339,7 +339,7 @@ def load_model(backbone_choice: str, codec_choice: str, device_choice: str,
         tab_p = gr.update(visible=True)
         tab_c = gr.update(visible=_supports_cloning(backbone_choice))
         tab_sel = gr.update()
-        mode_state = "preset_mode"
+        mode_state = gr.update()
         is_v2 = (backbone_choice == "VieNeu-TTS-v2 (GPU)" or backbone_choice == "VieNeu-TTS-v2 (CPU)")
         is_v3_conv = "v3" in (backbone_choice or "").lower()
         conv_tab_update = gr.update(visible=is_v2 or is_v3_conv)
@@ -2144,14 +2144,14 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
             </div>
             """)
 
+        gr.HTML(STUDIO_TAB_NAV_HTML, elem_id="studio-tab-nav-host")
+
         with gr.Row():
             # --- INPUT COLUMN (Scale 3) ---
             with gr.Column(scale=3):
-                # 2×2 tab picker (all 4 always visible). Gradio's own tab bar is hidden via CSS
-                # and driven by clicks from this picker (see STUDIO_TAB_NAV_JS in ui_constants),
-                # so every existing Tab.select handler keeps firing exactly as before.
-                gr.HTML(STUDIO_TAB_NAV_HTML, elem_id="studio-tab-nav-host")
-                with gr.Tabs(selected="preset_mode", elem_id="main-tabs") as tabs:
+                # Gradio's own tab bar is hidden via CSS and driven by STUDIO_TAB_NAV_HTML above,
+                # so every existing Tab.select handler keeps firing identically.
+                with gr.Tabs(selected="video_tab", elem_id="main-tabs") as tabs:
                     # ==================== TAB 1 (DEFAULT): PRESET VOICES ====================
                     with gr.Tab("👤 Đọc văn bản (Giọng có sẵn)", id="preset_mode", elem_id="tab-preset") as tab_preset:
                         with gr.Row():
@@ -2633,7 +2633,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                         )
 
                 # State to track current mode, latest SRT file & latest HyperFrames project dir
-                current_mode_state = gr.State("preset_mode")
+                current_mode_state = gr.State("video_mode")
                 srt_file_state = gr.State(None)
                 hf_proj_dir_state = gr.State(None)
 
