@@ -883,6 +883,71 @@ summary:focus-visible,
     }
 }
 
+/* ---- Step 4: Collapsible Visuals, Captions & BGM Card (Spec Section 4.6) ---- */
+.step4-card {
+    padding: 0 !important;
+    overflow: visible !important;
+}
+.step4-card > div {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+}
+.step4-summary-btn {
+    width: 100%;
+    min-height: 58px;
+    padding: 16px 24px;
+    border: none;
+    border-radius: var(--radius-card);
+    background: transparent;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    text-align: left;
+    transition: background 0.15s ease;
+}
+.step4-summary-btn:hover {
+    background: rgba(255, 255, 255, 0.025);
+}
+.step4-expand-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+.step4-summary-btn[aria-expanded="true"] #vid-step-4-chevron {
+    transform: rotate(180deg);
+}
+#vid-step-4-chevron {
+    transition: transform 0.2s ease;
+}
+.step4-body {
+    padding: 4px 24px 22px !important;
+    border-top: 1px solid var(--border) !important;
+    gap: 14px !important;
+}
+.step4-body:not(.is-open) {
+    display: none !important;
+}
+#shared-audio-accordion {
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-card) !important;
+    padding: 4px 18px !important;
+}
+#shared-audio-accordion button.label-wrap {
+    min-height: 46px !important;
+    color: var(--text-muted) !important;
+    font-size: 13px !important;
+}
+
 /* ---- Segmented Mode Tabs (Spec Section 4.2) ---- */
 #main-tabs > .tab-wrapper,
 #main-tabs > .tab-nav,
@@ -1199,6 +1264,19 @@ STUDIO_TAB_NAV_JS = r"""
         const nextOpen = !drawer.classList.contains('is-open');
         drawer.classList.toggle('is-open', nextOpen);
         hwBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      }
+      return;
+    }
+
+    const step4Btn = ev.target.closest && ev.target.closest('#vid-step-4-toggle');
+    if (step4Btn) {
+      const body = document.getElementById('vid-step-4-body');
+      const lbl = document.getElementById('vid-step-4-toggle-lbl');
+      if (body) {
+        const nextOpen = !body.classList.contains('is-open');
+        body.classList.toggle('is-open', nextOpen);
+        step4Btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        if (lbl) lbl.textContent = nextOpen ? 'Thu gọn' : 'Mở rộng';
       }
       return;
     }

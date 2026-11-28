@@ -2527,105 +2527,123 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                                     btn_vid_med = gr.Button("Mẫu thiền", elem_id="legacy-vid-med")
                                     btn_vid_clear = gr.Button("Xóa", elem_id="legacy-vid-clear")
 
-                        gr.Markdown("#### 🎨 Thiết kế Hình ảnh, Phụ đề & Nhạc nền Video")
-                        with gr.Row():
-                            vid_aspect_dd = gr.Dropdown(
-                                choices=list(ASPECT_PRESETS.keys()),
-                                value=list(ASPECT_PRESETS.keys())[0],
-                                label="📐 Tỷ lệ khung hình nền tảng",
-                                scale=1,
+                        # ---- BƯỚC ④ HÌNH ẢNH, PHỤ ĐỀ & NHẠC NỀN (Spec 4.6 — collapsed by default) ----
+                        with gr.Column(elem_id="vid-step-4", elem_classes=["studio-card", "step4-card"]):
+                            gr.HTML(
+                                """
+<button type="button" id="vid-step-4-toggle" class="step4-summary-btn" aria-expanded="false" aria-controls="vid-step-4-body">
+  <span class="studio-section-title">
+    <span class="step-badge" aria-hidden="true">4</span>
+    <span>Hình ảnh, phụ đề &amp; nhạc nền</span>
+  </span>
+  <span class="step4-expand-meta">
+    <span id="vid-step-4-toggle-lbl">Mở rộng</span>
+    <svg id="vid-step-4-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+  </span>
+</button>
+                                """
                             )
-                            vid_theme_dd = gr.Dropdown(
-                                choices=list(VISUAL_THEMES.keys()),
-                                value=list(VISUAL_THEMES.keys())[0],
-                                label="🎨 Chủ đề cảnh nền chuyển động",
-                                scale=1,
-                            )
+                            with gr.Column(elem_id="vid-step-4-body", elem_classes=["step4-body"]):
+                                with gr.Row():
+                                    vid_aspect_dd = gr.Dropdown(
+                                        choices=list(ASPECT_PRESETS.keys()),
+                                        value=list(ASPECT_PRESETS.keys())[0],
+                                        label="Tỷ lệ khung hình nền tảng",
+                                        scale=1,
+                                    )
+                                    vid_theme_dd = gr.Dropdown(
+                                        choices=list(VISUAL_THEMES.keys()),
+                                        value=list(VISUAL_THEMES.keys())[0],
+                                        label="Chủ đề cảnh nền chuyển động",
+                                        scale=1,
+                                    )
 
-                        vid_custom_bg_file = gr.File(
-                            label="🖼️ Tải lên Ảnh (.jpg/.png/.webp) hoặc Video (.mp4) làm nền",
-                            file_types=[".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm"],
-                            file_count="single",
-                            type="filepath",
-                            visible=False,
-                        )
+                                vid_custom_bg_file = gr.File(
+                                    label="Tải lên Ảnh (.jpg/.png/.webp) hoặc Video (.mp4) làm nền",
+                                    file_types=[".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm"],
+                                    file_count="single",
+                                    type="filepath",
+                                    visible=False,
+                                )
 
-                        with gr.Row():
-                            vid_caption_style_dd = gr.Dropdown(
-                                choices=list(CAPTION_STYLES.keys()),
-                                value=list(CAPTION_STYLES.keys())[0],
-                                label="💬 Kiểu chữ phụ đề động",
-                                scale=1,
-                            )
-                            vid_quality_dd = gr.Dropdown(
-                                choices=list(RENDER_QUALITIES.keys()),
-                                value=list(RENDER_QUALITIES.keys())[1],
-                                label="🎥 Chất lượng xuất MP4",
-                                info="Draft nhanh ~1.5× · Master nét nhất nhưng chậm nhất.",
-                                scale=1,
-                            )
+                                with gr.Row():
+                                    vid_caption_style_dd = gr.Dropdown(
+                                        choices=list(CAPTION_STYLES.keys()),
+                                        value=list(CAPTION_STYLES.keys())[0],
+                                        label="Kiểu chữ phụ đề động",
+                                        scale=1,
+                                    )
+                                    vid_quality_dd = gr.Dropdown(
+                                        choices=list(RENDER_QUALITIES.keys()),
+                                        value=list(RENDER_QUALITIES.keys())[1],
+                                        label="Chất lượng xuất MP4",
+                                        info="Draft nhanh ~1.5× · Master nét nhất nhưng chậm nhất.",
+                                        scale=1,
+                                    )
 
-                        with gr.Row():
-                            vid_bgm_dd = gr.Dropdown(
-                                choices=list(BGM_PRESETS.keys()),
-                                value=list(BGM_PRESETS.keys())[0],
-                                label="🎵 Nhạc nền",
-                                info="Tự fade-in đầu bài & nhỏ dần cuối bài.",
-                                scale=3,
-                                min_width=240,
-                            )
-                            vid_bgm_vol = gr.Slider(
-                                minimum=0,
-                                maximum=45,
-                                value=14,
-                                step=1,
-                                label="🔉 Âm lượng nhạc nền (%)",
-                                info="Êm nhất: 12–16%.",
-                                scale=2,
-                                min_width=220,
-                            )
+                                with gr.Row():
+                                    vid_bgm_dd = gr.Dropdown(
+                                        choices=list(BGM_PRESETS.keys()),
+                                        value=list(BGM_PRESETS.keys())[0],
+                                        label="Nhạc nền",
+                                        info="Tự fade-in đầu bài & nhỏ dần cuối bài.",
+                                        scale=3,
+                                        min_width=240,
+                                    )
+                                    vid_bgm_vol = gr.Slider(
+                                        minimum=0,
+                                        maximum=45,
+                                        value=14,
+                                        step=1,
+                                        label="Âm lượng nhạc nền (%)",
+                                        info="Êm nhất: 12–16%.",
+                                        scale=2,
+                                        min_width=220,
+                                    )
 
-                        vid_custom_bgm_file = gr.Audio(
-                            label="📂 Chọn file nhạc nền (.mp3 / .wav)",
-                            type="filepath",
-                            visible=False,
-                        )
+                                vid_custom_bgm_file = gr.Audio(
+                                    label="Chọn file nhạc nền (.mp3 / .wav)",
+                                    type="filepath",
+                                    visible=False,
+                                )
 
-                        with gr.Row():
-                            vid_badge_input = gr.Textbox(
-                                label="🏷️ Nhãn nhỏ đầu video (tùy chọn)",
-                                value="Tâm Từ · Phút Bình Yên Cuối Ngày",
-                                placeholder="Để trống nếu không muốn hiện nhãn",
-                                max_lines=1,
-                                scale=1,
-                                min_width=260,
-                            )
-                            vid_title_input = gr.Textbox(
-                                label="✨ Tiêu đề trên video (tùy chọn)",
-                                value="Buông Bỏ Gánh Nặng · Ngủ Thật An Lành",
-                                placeholder="Để trống nếu chỉ muốn hiện phụ đề",
-                                max_lines=1,
-                                scale=1,
-                                min_width=260,
-                            )
+                                with gr.Row():
+                                    vid_badge_input = gr.Textbox(
+                                        label="Nhãn nhỏ đầu video (tùy chọn)",
+                                        value="Tâm Từ · Phút Bình Yên Cuối Ngày",
+                                        placeholder="Để trống nếu không muốn hiện nhãn",
+                                        max_lines=1,
+                                        scale=1,
+                                        min_width=260,
+                                    )
+                                    vid_title_input = gr.Textbox(
+                                        label="Tiêu đề trên video (tùy chọn)",
+                                        value="Buông Bỏ Gánh Nặng · Ngủ Thật An Lành",
+                                        placeholder="Để trống nếu chỉ muốn hiện phụ đề",
+                                        max_lines=1,
+                                        scale=1,
+                                        min_width=260,
+                                    )
 
-                        with gr.Row():
+                        with gr.Row(elem_id="vid-legacy-actions-row"):
                             btn_preview_video = gr.Button(
-                                "👀 Xem thử 5s đầu (nhanh)",
+                                "Xem thử 5s đầu (nhanh)",
                                 variant="secondary",
                                 interactive=False,
                                 scale=1,
                                 min_width=200,
+                                elem_id="btn-preview-video",
                             )
                             btn_generate_video = gr.Button(
-                                "🎬 Tạo Giọng Đọc & Xuất Video MP4",
+                                "Tạo video",
                                 variant="primary",
                                 interactive=False,
                                 elem_classes=["primary-action-btn"],
                                 scale=2,
                                 min_width=260,
+                                elem_id="btn-generate-video",
                             )
-                        vid_estimate_md = gr.Markdown(visible=True)
+                        vid_estimate_md = gr.Markdown(visible=True, elem_id="vid-estimate-src")
 
                 generation_mode = gr.Radio(
                     ["Standard (Một lần)"],
@@ -2633,28 +2651,30 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                     visible=False
                 )
 
-                # --- PRODUCTION PACING & LOUDNESS BAR (Visible & Easy to Use) ---
-                with gr.Row():
-                    pause_profile_dd = gr.Dropdown(
-                        choices=list(PAUSE_PROFILES.keys()),
-                        value="Thiền / Hít thở chậm",
-                        label="⏱️ Nhịp ngắt nghỉ (dấu '...' · xuống dòng · '---')",
-                        info="Tự động ngắt nhịp ở dấu '...', xuống đoạn, '---' và thẻ [nghỉ 2.5s].",
-                        scale=1,
-                        min_width=280,
-                    )
-                    loudness_preset_dd = gr.Dropdown(
-                        choices=list(LOUDNESS_PRESETS.keys()),
-                        value=list(LOUDNESS_PRESETS.keys())[0],
-                        label="🔊 Chuẩn âm lượng & Chống rè (Mastering)",
-                        info="Chuẩn TikTok/YouTube -16 LUFS, giới hạn đỉnh -1.5 dBTP không bị rè.",
-                        scale=1,
-                        min_width=280,
-                    )
-
-                # Global Generation Settings (Collapsed by default)
-                with gr.Accordion("🎛️ Tùy chỉnh chi tiết: Độ dài ngắt nghỉ · Từ điển phát âm · Temperature", open=False):
-                    gr.Markdown("**⏱️ Chỉnh chi tiết thời gian nghỉ (giây):** *(tự động cập nhật khi đổi Nhịp ngắt nghỉ phía trên)*")
+                # Shared Audio Pacing, Loudness & Pronunciation Settings (Collapsed cleanly by default)
+                with gr.Accordion(
+                    "Tùy chỉnh giọng đọc nâng cao: Nhịp ngắt nghỉ · Chuẩn âm lượng (-16 LUFS) · Từ điển phát âm",
+                    open=False,
+                    elem_id="shared-audio-accordion",
+                ):
+                    with gr.Row():
+                        pause_profile_dd = gr.Dropdown(
+                            choices=list(PAUSE_PROFILES.keys()),
+                            value="Thiền / Hít thở chậm",
+                            label="Nhịp ngắt nghỉ (dấu '...' · xuống dòng · '---')",
+                            info="Tự động ngắt nhịp ở dấu '...', xuống đoạn, '---' và thẻ [nghỉ 2.5s].",
+                            scale=1,
+                            min_width=240,
+                        )
+                        loudness_preset_dd = gr.Dropdown(
+                            choices=list(LOUDNESS_PRESETS.keys()),
+                            value=list(LOUDNESS_PRESETS.keys())[0],
+                            label="Chuẩn âm lượng & Chống rè (Mastering)",
+                            info="Chuẩn TikTok/YouTube -16 LUFS, giới hạn đỉnh -1.5 dBTP không bị rè.",
+                            scale=1,
+                            min_width=240,
+                        )
+                    gr.Markdown("**Chỉnh chi tiết thời gian nghỉ (giây):** *(tự động cập nhật khi đổi Nhịp ngắt nghỉ phía trên)*")
                     with gr.Row():
                         pause_sentence_slider = gr.Slider(
                             minimum=0.10, maximum=1.50, value=0.65, step=0.05,
@@ -2674,7 +2694,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             label="Nghỉ chuyển mục (---)",
                         )
                     pronunciation_rules_box = gr.Textbox(
-                        label="📖 Từ điển phát âm tùy chỉnh (chỉ áp dụng khi đọc, phụ đề .SRT vẫn giữ chữ gốc)",
+                        label="Từ điển phát âm tùy chỉnh (chỉ áp dụng khi đọc, phụ đề .SRT vẫn giữ chữ gốc)",
                         lines=2,
                         value="Ajahn Brahm = A gian Bờ ram",
                         placeholder="Mỗi dòng 1 quy tắc, ví dụ:\nTikTok = tích tóc\nan yên = an. yên",
@@ -2682,7 +2702,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                     with gr.Row():
                         use_batch = gr.Checkbox(
                             value=True,
-                            label="⚡ Batch Processing (GPU)",
+                            label="Batch Processing (GPU)",
                             info="Xử lý song song nhiều đoạn cùng lúc khi có GPU."
                         )
                         max_batch_size_run = gr.Slider(
@@ -2690,19 +2710,19 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             maximum=32,
                             value=default_batch_size,
                             step=1,
-                            label="📊 Batch Size",
+                            label="Batch Size",
                             info="Số đoạn xử lý song song trên GPU."
                         )
                     with gr.Row():
                         temperature_slider = gr.Slider(
                             minimum=0.1, maximum=1.5, value=default_temp, step=0.1,
-                            label="🌡️ Temperature (Độ biểu cảm)",
+                            label="Temperature (Độ biểu cảm)",
                             info="0.7–0.8 là cân bằng nhất giữa tự nhiên và ổn định."
                         )
                         max_chars_chunk_slider = gr.Slider(
                             minimum=128, maximum=512,
                             value=256, step=32,
-                            label="📝 Max ký tự mỗi đoạn",
+                            label="Max ký tự mỗi đoạn",
                             info="Mặc định 256 ký tự/đoạn để tránh ngắt nghỉ bất thường."
                         )
 
