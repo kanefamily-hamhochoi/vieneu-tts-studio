@@ -2974,16 +2974,33 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                         elem_id="dl-srt-real",
                     )
 
-                gr.HTML("""
-                <div class="tips-card">
-                    <b>💡 Hướng dẫn sản xuất Video / TikTok / Thiền:</b><br>
-                    • <b>Ngắt nghỉ tự nhiên:</b> Gõ <code>...</code> để nghỉ nhịp lửng, gõ dòng <code>---</code> để nghỉ chuyển bài/mục, hoặc chèn chính xác <code>[nghỉ 2.5s]</code> ở chỗ hít thở.<br>
-                    • <b>Chuẩn âm lượng TikTok:</b> Tự động cân bằng về <b>-16 LUFS</b> và khóa trần <b>-1.5 dBTP</b> (không bao giờ chạm ngưỡng gây rè).<br>
-                    • <b>Phụ đề .SRT chuẩn 100%:</b> Bấm <b>📝 Tải Phụ đề gốc (.SRT)</b> để lấy phụ đề khớp kịch bản gốc cho CapCut/Premiere (không lo máy nghe nhầm <i>giữ/dữ, chăm sóc/trăm sóc, an yên/anh yên</i>).<br>
-                    • <b>Cảm xúc AI:</b> Chèn <code>[cười]</code>, <code>[thở dài]</code>, <code>[hắng giọng]</code> trực tiếp vào câu.<br>
-                    <span style="opacity: 0.75; font-size: 0.78rem;">🔒 Audio có đóng dấu bản quyền ẩn (Watermarker) để định danh AI.</span>
-                </div>
-                """)
+                # ---- 4.9 HƯỚNG DẪN SẢN XUẤT VIDEO (Collapsed <details> by default) ----
+                gr.HTML(
+                    """
+<details id="studio-guide-details" class="studio-card guide-details">
+  <summary class="guide-summary">
+    <span class="guide-summary-left">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+      <span>Hướng dẫn sản xuất video</span>
+    </span>
+    <svg class="guide-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+  </summary>
+  <div class="guide-body">
+    <ul class="guide-list">
+      <li><strong>Ngắt nghỉ tự nhiên:</strong> <code>...</code> để nghỉ nhịp, dòng <code>---</code> để chuyển mục, <code>[nghỉ 2.5s]</code> cho chỗ hít thở.</li>
+      <li><strong>Âm lượng TikTok:</strong> tự cân bằng về -16 LUFS, khóa trần -1.5 dBTP.</li>
+      <li><strong>Phụ đề .SRT:</strong> khớp kịch bản gốc cho CapCut/Premiere, không lỗi nghe nhầm.</li>
+      <li><strong>Cảm xúc AI:</strong> chèn <code>[cười]</code>, <code>[thở dài]</code>, <code>[hắng giọng]</code> vào câu.</li>
+    </ul>
+    <p class="guide-watermark-note">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+      <span>Audio có đóng dấu bản quyền ẩn (Watermarker) để định danh AI.</span>
+    </p>
+  </div>
+</details>
+                    """,
+                    elem_id="studio-guide-host",
+                )
         
         codec_select.change(
             on_codec_change, 

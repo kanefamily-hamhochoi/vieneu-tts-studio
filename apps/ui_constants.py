@@ -1405,6 +1405,92 @@ summary:focus-visible,
     }
 }
 
+/* ---- 4.9 Collapsible Production Guide (<details>) ---- */
+#studio-guide-host {
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    margin: 0 !important;
+}
+.guide-details {
+    padding: 0 !important;
+}
+.guide-summary {
+    list-style: none;
+    min-height: 52px;
+    padding: 14px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    color: var(--text);
+    font-size: 14.5px;
+    font-weight: 600;
+    user-select: none;
+    border-radius: var(--radius-card);
+}
+.guide-summary::-webkit-details-marker {
+    display: none;
+}
+.guide-summary:hover {
+    background: rgba(255, 255, 255, 0.025);
+}
+.guide-summary-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+}
+.guide-summary-left svg {
+    color: var(--accent-text);
+    flex-shrink: 0;
+}
+.guide-chevron {
+    color: var(--text-muted);
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+.guide-details[open] .guide-chevron {
+    transform: rotate(180deg);
+}
+.guide-body {
+    padding: 4px 22px 18px;
+    border-top: 1px solid var(--border);
+}
+.guide-list {
+    margin: 12px 0 12px 0 !important;
+    padding-left: 18px !important;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text-muted);
+}
+.guide-list strong {
+    color: var(--text);
+    font-weight: 600;
+}
+.guide-list code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--accent-text);
+    padding: 1px 6px;
+    border-radius: 4px;
+}
+.guide-watermark-note {
+    margin: 0 !important;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px !important;
+    color: var(--text-subtle) !important;
+}
+
 /* ---- Segmented Mode Tabs (Spec Section 4.2) ---- */
 #main-tabs > .tab-wrapper,
 #main-tabs > .tab-nav,
