@@ -250,12 +250,127 @@ body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
     .header-box { padding: 16px 12px; }
     .container { padding: 6px 8px 16px; }
 }
+
+/* ---- 2×2 studio tab picker (replaces Gradio's overflowing tab bar) ---- */
+#main-tabs > .tab-wrapper {
+    display: none !important;
+}
+#studio-tab-nav-host { padding: 0 !important; border: none !important; background: transparent !important; }
+.studio-tab-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 8px;
+    margin: 2px 0 10px;
+}
+.studio-tab-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color-primary, rgba(148,163,184,0.35));
+    background: var(--block-background-fill, rgba(30,41,59,0.6));
+    color: var(--body-text-color, #e2e8f0);
+    font-weight: 600;
+    font-size: 0.95rem;
+    line-height: 1.25;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+.studio-tab-btn:hover { border-color: var(--color-accent, #6366f1); }
+.studio-tab-btn:active { transform: translateY(1px); }
+.studio-tab-btn:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+.studio-tab-btn[aria-selected="true"] {
+    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35);
+}
+.studio-tab-btn[hidden] { display: none; }
+@media (max-width: 480px) {
+    .studio-tab-btn { font-size: 0.82rem; min-height: 56px; padding: 8px; }
+}
+"""
+
+# Order = layout: row 1 → Đọc văn bản | Tạo Video ; row 2 → Nhân bản giọng | Podcast.
+# `data-tab` is the Gradio Tab elem_id; its button is rendered with id "<elem_id>-button".
+STUDIO_TAB_NAV_HTML = """
+<div class="studio-tab-nav" role="tablist" aria-label="Chọn chức năng">
+  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-preset" aria-selected="true">👤 Đọc văn bản (Giọng có sẵn)</button>
+  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-video" aria-selected="false">🎬 Tạo Video TikTok / YouTube (.MP4)</button>
+  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-clone" aria-selected="false">🎙️ Nhân bản giọng nói (Voice Cloning)</button>
+  <button type="button" class="studio-tab-btn" role="tab" data-tab="tab-podcast" aria-selected="false">🎭 Hội thoại / Podcast</button>
+</div>
+"""
+
+# Drives Gradio's real (hidden) tabs so all Tab.select handlers keep working, and mirrors
+# which tabs exist/are selected back onto the picker (backbones can hide Clone/Podcast).
+STUDIO_TAB_NAV_JS = """
+<script>
+(() => {
+  const realTabButton = (tabId) => {
+    const root = document.getElementById('main-tabs');
+    if (!root) return null;
+    // Gradio renders a visible button, a hidden measuring copy, and (when space is short)
+    // an entry in the "⋯" overflow menu. Any of them selects the tab when clicked.
+    const byId = [...root.querySelectorAll('#' + tabId + '-button')];
+    const label = (document.querySelector('.studio-tab-btn[data-tab="' + tabId + '"]') || {}).textContent;
+    const overflow = [...root.querySelectorAll('.overflow-dropdown button')]
+      .filter(b => label && b.textContent.trim() === label.trim());
+    const usable = [...byId.filter(b => !b.closest('[aria-hidden="true"]')), ...overflow, ...byId];
+    return usable[0] || null;
+  };
+  const panel = (tabId) => document.getElementById(tabId);
+  const isShown = (el) => !!el && getComputedStyle(el).display !== 'none';
+
+  const sync = () => {
+    const nav = document.querySelector('.studio-tab-nav');
+    if (!nav) return;
+    nav.querySelectorAll('.studio-tab-btn').forEach((btn) => {
+      const tabId = btn.dataset.tab;
+      const p = panel(tabId);
+      const exists = !!realTabButton(tabId) && !!p;
+      btn.hidden = !exists;
+      const selected = exists && isShown(p);
+      btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+      btn.tabIndex = selected ? 0 : -1;
+    });
+  };
+
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target.closest && ev.target.closest('.studio-tab-btn');
+    if (!btn) return;
+    const real = realTabButton(btn.dataset.tab);
+    if (real) real.click();
+    setTimeout(sync, 60);
+  });
+
+  let pending = false;
+  const schedule = () => {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; sync(); });
+  };
+  const start = () => {
+    new MutationObserver(schedule).observe(document.body, {
+      subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'],
+    });
+    schedule();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
 """
 
 head_html = """
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎙️</text></svg>">
-"""
+""" + STUDIO_TAB_NAV_JS
 
 DEFAULT_TEXT_GPU = (
     "Hà Nội, trái tim của Việt Nam, là một thành phố ngàn năm văn hiến với bề dày lịch sử "

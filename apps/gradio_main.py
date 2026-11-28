@@ -90,6 +90,7 @@ from apps.ui_constants import (
     theme,
     css,
     head_html,
+    STUDIO_TAB_NAV_HTML,
     DEFAULT_TEXT_GPU,
     DEFAULT_TEXT_TURBO,
     DEFAULT_TEXT_V3
@@ -207,6 +208,18 @@ def get_available_devices() -> list[str]:
 
     return devices
 
+# Studio-wide default narrator: the saved cloned voice, when the loaded model has it.
+PREFERRED_DEFAULT_VOICE = os.getenv("VIENEU_DEFAULT_VOICE", "Nam truyền cảm đã nhân bản")
+
+
+def _pick_default_voice(voices, fallback=None):
+    """Return PREFERRED_DEFAULT_VOICE if present in `voices` (ids or (label, id) tuples)."""
+    ids = [v[1] if isinstance(v, tuple) else v for v in (voices or [])]
+    if PREFERRED_DEFAULT_VOICE in ids:
+        return PREFERRED_DEFAULT_VOICE
+    return fallback if fallback in ids else (ids[0] if ids else fallback)
+
+
 def _supports_cloning(backbone_choice: str) -> bool:
     """Voice Cloning availability by model.
 
@@ -317,7 +330,7 @@ def load_model(backbone_choice: str, codec_choice: str, device_choice: str,
         print(f"✨ Model '{backbone_choice}' already loaded in memory, restoring ready state.")
         success_msg = get_model_status_message()
         voices = PRESET_VOICES_CACHE
-        default_v = getattr(tts, "_default_voice", None) or (voices[0][1] if voices and isinstance(voices[0], tuple) else None)
+        default_v = _pick_default_voice(voices, getattr(tts, "_default_voice", None))
         voice_update = gr.update(choices=voices, value=default_v, interactive=True)
         tab_p = gr.update(visible=True)
         tab_c = gr.update(visible=_supports_cloning(backbone_choice))
@@ -789,8 +802,9 @@ def load_model(backbone_choice: str, codec_choice: str, device_choice: str,
             else:
                 voices.sort(key=lambda x: (0 if "⭐" in str(x) else 1, str(x)))
 
+            default_v = _pick_default_voice(voices, default_v)
             voice_update = gr.update(choices=voices, value=default_v, interactive=True)
-            
+
             PRESET_VOICES_CACHE = voices
             
             # Filter voices for conversation tab (podcast=True)
@@ -2046,8 +2060,8 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
             <a href="https://github.com/pnnbao97/VieNeu-TTS" target="_blank" class="model-card-link">GitHub</a>
         </div>
         <div class="model-card-item">
-            <strong>Tác giả gốc:</strong>
-            <a href="https://www.facebook.com/pnnbao97" target="_blank" class="model-card-link">Phạm Nguyễn Ngọc Bảo</a>
+            <strong>Tác giả</strong>
+            <span class="model-card-link">Kane Family</span>
         </div>
     </div>
 </div>
@@ -2139,9 +2153,13 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
         with gr.Row():
             # --- INPUT COLUMN (Scale 3) ---
             with gr.Column(scale=3):
-                with gr.Tabs(selected="preset_mode") as tabs:
+                # 2×2 tab picker (all 4 always visible). Gradio's own tab bar is hidden via CSS
+                # and driven by clicks from this picker (see STUDIO_TAB_NAV_JS in ui_constants),
+                # so every existing Tab.select handler keeps firing exactly as before.
+                gr.HTML(STUDIO_TAB_NAV_HTML, elem_id="studio-tab-nav-host")
+                with gr.Tabs(selected="preset_mode", elem_id="main-tabs") as tabs:
                     # ==================== TAB 1 (DEFAULT): PRESET VOICES ====================
-                    with gr.Tab("👤 Giọng có sẵn", id="preset_mode") as tab_preset:
+                    with gr.Tab("👤 Đọc văn bản (Giọng có sẵn)", id="preset_mode", elem_id="tab-preset") as tab_preset:
                         with gr.Row():
                             voice_select = gr.Dropdown(
                                 choices=[],
@@ -2202,7 +2220,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                         )
 
                     # ==================== TAB 2: VOICE CLONING ====================
-                    with gr.Tab("🎙️ Nhân bản giọng", id="custom_mode") as tab_custom:
+                    with gr.Tab("🎙️ Nhân bản giọng nói (Voice Cloning)", id="custom_mode", elem_id="tab-clone") as tab_custom:
                         _default_is_v2_gpu = (default_backbone == "VieNeu-TTS-v2 (GPU)")
                         clone_info_md = gr.Markdown(
                             "🎙️ **Nhân bản giọng nói tức thì:** Thu âm trực tiếp hoặc tải lên đoạn audio mẫu **3–8 giây** rõ tiếng — hệ thống sẽ sao chép ngữ điệu và đọc bất kỳ văn bản nào bằng giọng đó."
@@ -2302,7 +2320,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             save_voice_status = gr.HTML(visible=False)
 
                     # ==================== TAB 3: CONVERSATION ====================
-                    with gr.Tab("🎭 Podcast", id="conv_tab", visible=("v3" in default_backbone.lower())) as conv_tab:
+                    with gr.Tab("🎭 Hội thoại / Podcast", id="conv_tab", elem_id="tab-podcast", visible=("v3" in default_backbone.lower())) as conv_tab:
                         gr.Markdown(
                             "🎭 **Tạo hội thoại đa nhân vật:** Viết kịch bản theo định dạng `Tên nhân vật: Lời thoại` trên mỗi dòng, nhấn **Quét nhân vật** để chọn giọng tương ứng."
                         )
@@ -2369,7 +2387,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                         )
 
                     # ==================== TAB 4: TIKTOK / YOUTUBE MP4 STUDIO (HYPERFRAMES) ====================
-                    with gr.Tab("🎬 Video MP4", id="video_tab") as video_tab:
+                    with gr.Tab("🎬 Tạo Video TikTok / YouTube (.MP4)", id="video_tab", elem_id="tab-video") as video_tab:
                         gr.Markdown(
                             "🎬 **Studio Tạo Giọng + Dựng Video MP4 Tự Động (HyperFrames):** "
                             "Tự động tạo giọng đọc `-16 LUFS`, gắn phụ đề động chính xác theo kịch bản gốc, trộn nhạc nền 432Hz không bản quyền và xuất thẳng ra file **`.mp4`** chuẩn đăng **TikTok / Reels / Shorts (`9:16`)** hoặc **YouTube (`16:9`)**."
@@ -3118,10 +3136,9 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
         def _sync_video_tab_ready(mode_val=None):
             """Sync Tab 4 voice dropdown & button readiness whenever model loads or voices update."""
             global model_loaded, tts, PRESET_VOICES_CACHE
-            default_v = getattr(tts, "_default_voice", None) if tts is not None else None
-            if not default_v and PRESET_VOICES_CACHE:
-                first = PRESET_VOICES_CACHE[0]
-                default_v = first[1] if isinstance(first, tuple) else first
+            default_v = _pick_default_voice(
+                PRESET_VOICES_CACHE, getattr(tts, "_default_voice", None) if tts is not None else None
+            )
             # "Use existing WAV" mode never needs the model; "Generate new" needs it loaded.
             is_new = "Tạo mới" in (mode_val or "")
             ready = bool(model_loaded) or not is_new
