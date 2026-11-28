@@ -461,10 +461,96 @@ summary:focus-visible,
     border-radius: 10px !important;
 }
 
-@media (max-width: 768px) {
-    .header-title { font-size: 1.6rem; }
-    .header-box { padding: 16px 12px; }
-    .container { padding: 6px 8px 16px; }
+/* ---- 2-Column Responsive Layout & Studio Cards (Spec Section 2.3, 3, 7) ---- */
+#studio-main-grid {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 24px !important;
+    align-items: flex-start !important;
+}
+#studio-left-col {
+    flex: 999 1 600px !important;
+    min-width: 0 !important;
+    gap: 16px !important;
+}
+#studio-right-col {
+    flex: 1 1 420px !important;
+    min-width: 0 !important;
+    gap: 16px !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+}
+.studio-card {
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-card) !important;
+    padding: 22px 24px !important;
+}
+.studio-card + .studio-card {
+    margin-top: 0;
+}
+.studio-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+.studio-section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 !important;
+    font-size: 16px !important;
+    font-weight: 600 !important;
+    line-height: 1.4 !important;
+    color: var(--text) !important;
+}
+.step-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #2A2350;
+    color: var(--accent-text);
+    font-size: 13px;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+@media (max-width: 1099px) {
+    #studio-left-col,
+    #studio-right-col {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+    }
+}
+
+@media (max-width: 699px) {
+    .container {
+        padding: 14px 16px 28px !important;
+    }
+    .studio-card {
+        padding: 18px 16px !important;
+    }
+    .studio-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+    }
+    .studio-header-right {
+        width: 100%;
+    }
+}
+
+@media (max-width: 420px) {
+    .container {
+        padding: 12px 12px 24px !important;
+    }
 }
 
 /* ---- Segmented Mode Tabs (Spec Section 4.2) ---- */

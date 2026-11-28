@@ -2146,9 +2146,9 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
 
         gr.HTML(STUDIO_TAB_NAV_HTML, elem_id="studio-tab-nav-host")
 
-        with gr.Row():
-            # --- INPUT COLUMN (Scale 3) ---
-            with gr.Column(scale=3):
+        with gr.Row(elem_id="studio-main-grid", elem_classes=["studio-main-grid"]):
+            # --- LEFT COLUMN (flex: 999 1 600px) ---
+            with gr.Column(scale=3, elem_id="studio-left-col", elem_classes=["studio-left-col"]):
                 # Gradio's own tab bar is hidden via CSS and driven by STUDIO_TAB_NAV_HTML above,
                 # so every existing Tab.select handler keeps firing identically.
                 with gr.Tabs(selected="video_tab", elem_id="main-tabs") as tabs:
@@ -2637,8 +2637,8 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                 srt_file_state = gr.State(None)
                 hf_proj_dir_state = gr.State(None)
 
-            # --- OUTPUT COLUMN (Scale 2) ---
-            with gr.Column(scale=2, elem_classes=["output-panel"]):
+            # --- RIGHT COLUMN (flex: 1 1 420px) ---
+            with gr.Column(scale=2, elem_id="studio-right-col", elem_classes=["studio-right-col"]):
                 gr.Markdown("### 🎬 Kết quả xuất bản (Video · Audio · Phụ đề)")
                 video_output = gr.Video(
                     label="🎥 Xem trước Video MP4 (TikTok / YouTube)",
