@@ -239,6 +239,12 @@ def _kill_process_tree(proc: subprocess.Popen) -> None:
 # Procedural Royalty-Free Ambient BGM Synthesizer (Pure NumPy, Zero Copyright!)
 # ---------------------------------------------------------------------------
 
+def _osc(freq_hz: float, t_f64: np.ndarray, phase: float = 0.0) -> np.ndarray:
+    """Phase-wrapped sine oscillator safe from float32 large-angle NaN on ARM64 SIMD."""
+    cycles = np.mod(freq_hz * t_f64 + (phase / (2.0 * math.pi)), 1.0)
+    return np.sin((2.0 * math.pi * cycles).astype(np.float32))
+
+
 def synthesize_ambient_bgm(duration_sec: float, mode: str = "synth_meditation", sr: int = 44100) -> Tuple[np.ndarray, int]:
     """
     Generate a soothing, 100% copyright-free stereo/mono ambient soundtrack in pure NumPy.
@@ -247,7 +253,7 @@ def synthesize_ambient_bgm(duration_sec: float, mode: str = "synth_meditation", 
     """
     dur = max(3.0, float(duration_sec))
     n = int(round(dur * sr))
-    t = np.linspace(0.0, dur, n, endpoint=False, dtype=np.float32)
+    t64 = np.linspace(0.0, dur, n, endpoint=False, dtype=np.float64)
     rng = np.random.default_rng(42)
 
     if mode == "synth_rain":
@@ -257,13 +263,11 @@ def synthesize_ambient_bgm(duration_sec: float, mode: str = "synth_meditation", 
         kernel = np.hanning(kernel_len).astype(np.float32)
         kernel /= np.sum(kernel)
         rain = np.convolve(white, kernel, mode="same")
-        # Slow wave modulation so rain feels alive
-        rain *= (0.78 + 0.22 * np.sin(2.0 * math.pi * 0.09 * t))
-        # Subtle warm background harmonic chord (C4 - G4 - D5 in 432Hz tuning)
+        rain *= (0.78 + 0.22 * _osc(0.09, t64))
         pad = (
-            0.09 * np.sin(2.0 * math.pi * 256.87 * t)
-            + 0.06 * np.sin(2.0 * math.pi * 384.87 * t)
-            + 0.04 * np.sin(2.0 * math.pi * 576.65 * t) * (0.5 + 0.5 * np.sin(2.0 * math.pi * 0.06 * t))
+            0.09 * _osc(256.87, t64)
+            + 0.06 * _osc(384.87, t64)
+            + 0.04 * _osc(576.65, t64) * (0.5 + 0.5 * _osc(0.06, t64))
         ).astype(np.float32)
         mix = rain + pad
     else:
@@ -277,9 +281,8 @@ def synthesize_ambient_bgm(duration_sec: float, mode: str = "synth_meditation", 
         ]
         mix = np.zeros(n, dtype=np.float32)
         for freq, amp, lfo_hz, phase in voices:
-            lfo = 0.62 + 0.38 * np.sin(2.0 * math.pi * lfo_hz * t + phase)
-            # Slight detuned pair (+0.35 Hz) for lush chorus warmth
-            tone = 0.5 * np.sin(2.0 * math.pi * freq * t) + 0.5 * np.sin(2.0 * math.pi * (freq + 0.35) * t + 0.4)
+            lfo = 0.62 + 0.38 * _osc(lfo_hz, t64, phase)
+            tone = 0.5 * _osc(freq, t64) + 0.5 * _osc(freq + 0.35, t64, 0.4)
             mix += (amp * lfo * tone).astype(np.float32)
 
     # Smooth 2s fade-in and 3s fade-out
