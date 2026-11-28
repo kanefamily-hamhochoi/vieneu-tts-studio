@@ -2625,7 +2625,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                                         min_width=260,
                                     )
 
-                        with gr.Row(elem_id="vid-legacy-actions-row"):
+                        with gr.Row(elem_id="vid-legacy-actions-row", elem_classes=["sr-only"]):
                             btn_preview_video = gr.Button(
                                 "Xem thử 5s đầu (nhanh)",
                                 variant="secondary",
@@ -2643,7 +2643,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                                 min_width=260,
                                 elem_id="btn-generate-video",
                             )
-                        vid_estimate_md = gr.Markdown(visible=True, elem_id="vid-estimate-src")
+                        vid_estimate_md = gr.Markdown(visible=True, elem_id="vid-estimate-src", elem_classes=["sr-only"])
 
                 generation_mode = gr.Radio(
                     ["Standard (Một lần)"],
@@ -2733,64 +2733,203 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
 
             # --- RIGHT COLUMN (flex: 1 1 420px) ---
             with gr.Column(scale=2, elem_id="studio-right-col", elem_classes=["studio-right-col"]):
-                gr.Markdown("### 🎬 Kết quả xuất bản (Video · Audio · Phụ đề)")
-                video_output = gr.Video(
-                    label="🎥 Xem trước Video MP4 (TikTok / YouTube)",
-                    visible=False,
-                    autoplay=True,
-                )
-                audio_output = gr.Audio(
-                    label="🔊 Trình phát Audio chuẩn hóa (48kHz · -16 LUFS)",
-                    type="filepath",
-                    autoplay=True
-                )
-                status_output = gr.Textbox(
-                    label="📊 Trạng thái & Tiến độ xử lý",
-                    elem_classes="status-box",
-                    value="✨ Sẵn sàng. Chọn giọng, nhập văn bản và nhấn Tạo giọng nói hoặc Xuất Video MP4!",
-                    lines=2,
-                    max_lines=6,
-                    interactive=False,
-                )
-                estimate_output = gr.Textbox(
-                    label="⏱️ Ước tính thời gian",
-                    elem_classes="estimate-box",
-                    lines=1,
-                    max_lines=3,
-                    interactive=False,
-                    visible=True,
-                )
-                with gr.Row():
-                    download_mp4_btn = gr.DownloadButton(
-                        "🎬 Tải Video (.MP4)",
-                        variant="primary",
-                        visible=False,
-                        elem_classes="download-btn",
-                        scale=2,
-                    )
-                    download_btn = gr.DownloadButton(
-                        "📥 Tải Audio (.WAV)",
-                        variant="primary",
-                        visible=False,
-                        elem_classes="download-btn",
-                        scale=2,
-                    )
-                    download_srt_btn = gr.DownloadButton(
-                        "📝 Tải Phụ đề (.SRT)",
-                        variant="secondary",
-                        visible=False,
-                        elem_classes="download-btn",
-                        scale=2,
-                    )
-                    btn_stop = gr.Button("⏹️ Dừng", variant="stop", scale=1, interactive=False)
+                # ---- 4.7 THẺ "ĐANG DỰNG VIDEO" (Gộp Tiến độ + Ước tính + Dừng · 4 trạng thái) ----
+                gr.HTML(
+                    """
+<section id="studio-progress-card" class="studio-card progress-card" data-state="idle" aria-labelledby="prog-card-heading">
+  <div class="prog-announce sr-only" id="prog-sr-live" aria-live="polite" aria-atomic="true"></div>
 
+  <!-- STATE: IDLE -->
+  <div class="prog-view prog-view-idle">
+    <div class="studio-section-head">
+      <h2 id="prog-card-heading" class="studio-section-title">Ước tính thời gian</h2>
+      <span id="prog-idle-model-pill" class="prog-step-pill is-subtle">Đang nạp mô hình...</span>
+    </div>
+    <div class="metrics-grid">
+      <div class="metric-cell">
+        <span class="metric-lbl">Độ dài video</span>
+        <strong id="idle-vid-dur" class="metric-val">~0 phút 22s</strong>
+      </div>
+      <div class="metric-cell">
+        <span class="metric-lbl">Ước tính xử lý</span>
+        <strong id="idle-est-dur" class="metric-val">~2 phút 13s</strong>
+      </div>
+      <div class="metric-cell">
+        <span class="metric-lbl">Luồng song song</span>
+        <strong id="idle-threads" class="metric-val">4 luồng</strong>
+      </div>
+    </div>
+    <p id="idle-cap-note" class="prog-cap-note">
+      Chỉ dừng khi một luồng treo &gt;3 phút 00s · trần tổng 30 phút 00s
+    </p>
+    <div id="idle-video-ctas" class="prog-cta-stack">
+      <button type="button" id="ui-btn-create-video" class="studio-primary-cta" disabled>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+        <span id="ui-btn-create-video-lbl">Tạo video</span>
+      </button>
+      <button type="button" id="ui-btn-preview-video" class="studio-secondary-cta" disabled>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        <span id="ui-btn-preview-video-lbl">Xem thử 5s đầu (Draft nhanh)</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- STATE: RUNNING -->
+  <div class="prog-view prog-view-running" hidden>
+    <div class="studio-section-head">
+      <h2 id="run-heading" class="studio-section-title">Đang dựng video</h2>
+      <span id="run-step-pill" class="prog-step-pill">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <span id="run-step-text">Bước 2/2 · Dựng Video</span>
+      </span>
+    </div>
+    <div class="run-phase-row">
+      <div class="run-phase-titles">
+        <div id="run-phase-label" class="run-phase-main">Đang xuất MP4</div>
+        <div id="run-subphase-label" class="run-phase-sub">Kết xuất khung hình chuyển động</div>
+      </div>
+      <div id="run-pct-big" class="run-pct-big">0%</div>
+    </div>
+    <progress id="run-native-progress" class="sr-only" max="100" value="0">0%</progress>
+    <div class="run-bar-track" role="progressbar" aria-label="Tiến độ xử lý" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="run-bar-aria">
+      <div id="run-bar-fill" class="run-bar-fill" style="width: 0%"></div>
+    </div>
+    <div class="run-bar-meta">
+      <span id="run-frames-text">Đang chuẩn bị khung hình</span>
+      <span id="run-threads-text">4 luồng song song</span>
+    </div>
+    <div class="metrics-grid">
+      <div class="metric-cell">
+        <span class="metric-lbl">Đã chạy</span>
+        <strong id="run-elapsed" class="metric-val">0 phút 00s</strong>
+      </div>
+      <div class="metric-cell">
+        <span class="metric-lbl">Còn lại</span>
+        <strong id="run-remaining" class="metric-val">Đang tính...</strong>
+      </div>
+      <div class="metric-cell">
+        <span class="metric-lbl">Ước tính ban đầu</span>
+        <strong id="run-est-init" class="metric-val">~2 phút 13s</strong>
+      </div>
+    </div>
+    <div id="run-warn-banner" class="prog-warn-banner">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+      <span id="run-warn-text">Chỉ tự dừng khi một luồng treo &gt;3 phút 00s · trần tổng 30 phút 00s.</span>
+    </div>
+    <button type="button" id="ui-btn-stop" class="studio-stop-btn">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg>
+      <span>Dừng xử lý</span>
+    </button>
+  </div>
+
+  <!-- STATE: DONE -->
+  <div class="prog-view prog-view-done" hidden>
+    <div class="studio-section-head">
+      <h2 class="studio-section-title">Hoàn tất</h2>
+      <span id="done-time-pill" class="engine-pill is-ready">
+        <span class="engine-dot" aria-hidden="true"></span>
+        <span id="done-time-text">Hoàn thành</span>
+      </span>
+    </div>
+    <p id="done-summary-text" class="prog-done-desc">
+      Đã xử lý xong. Bạn có thể nghe thử và tải file ở khung Kết quả xuất bản bên dưới.
+    </p>
+    <div id="done-video-ctas" class="prog-cta-stack">
+      <button type="button" id="ui-btn-again-video" class="studio-primary-cta">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+        <span>Tạo video lại</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- STATE: ERROR / STOPPED -->
+  <div class="prog-view prog-view-error" hidden>
+    <div class="studio-section-head">
+      <h2 id="err-heading" class="studio-section-title is-danger-title">Chưa hoàn tất</h2>
+      <span id="err-badge" class="engine-pill is-error">
+        <span class="engine-dot" aria-hidden="true"></span>
+        <span id="err-badge-text">Đã dừng</span>
+      </span>
+    </div>
+    <div id="err-message-box" class="prog-error-box">
+      Đã dừng xử lý.
+    </div>
+    <button type="button" id="ui-btn-retry" class="studio-primary-cta">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+      <span>Thử lại</span>
+    </button>
+  </div>
+</section>
+                    """,
+                    elem_id="studio-progress-host",
+                )
                 btn_open_hf_editor = gr.Button(
-                    "🖥️ Mở chỉnh sửa chi tiết trong HyperFrames Timeline Editor",
+                    "Mở chỉnh sửa chi tiết trong HyperFrames Timeline Editor",
                     variant="secondary",
                     size="sm",
                     visible=False,
+                    elem_id="btn-open-hf-editor",
                 )
-                hf_editor_link_md = gr.Markdown(visible=False)
+                hf_editor_link_md = gr.Markdown(visible=False, elem_id="hf-editor-link-md")
+
+                gr.Markdown("### Kết quả xuất bản (Video · Audio · Phụ đề)")
+                video_output = gr.Video(
+                    label="Xem trước Video MP4 (TikTok / YouTube)",
+                    visible=False,
+                    autoplay=True,
+                    elem_id="video-output-player",
+                )
+                audio_output = gr.Audio(
+                    label="Trình phát Audio chuẩn hóa (48kHz · -16 LUFS)",
+                    type="filepath",
+                    autoplay=True,
+                    elem_id="audio-output-player",
+                )
+                # Hidden data sources feeding the unified 4-state Progress Card above
+                with gr.Column(elem_classes=["sr-only"]):
+                    status_output = gr.Textbox(
+                        label="Trạng thái & Tiến độ xử lý",
+                        elem_id="status-output-src",
+                        elem_classes=["status-box"],
+                        value="✨ Sẵn sàng. Chọn giọng, nhập văn bản và nhấn Tạo giọng nói hoặc Xuất Video MP4!",
+                        lines=2,
+                        interactive=False,
+                    )
+                    estimate_output = gr.Textbox(
+                        label="Ước tính thời gian",
+                        elem_id="estimate-output-src",
+                        elem_classes=["estimate-box"],
+                        lines=1,
+                        interactive=False,
+                        visible=True,
+                    )
+                    btn_stop = gr.Button("Dừng", variant="stop", interactive=False, elem_id="btn-stop-real")
+
+                with gr.Row():
+                    download_mp4_btn = gr.DownloadButton(
+                        "Video .MP4",
+                        variant="primary",
+                        visible=False,
+                        elem_classes="download-btn",
+                        elem_id="dl-mp4-real",
+                        scale=1,
+                    )
+                    download_btn = gr.DownloadButton(
+                        "Audio .WAV",
+                        variant="primary",
+                        visible=False,
+                        elem_classes="download-btn",
+                        elem_id="dl-wav-real",
+                        scale=1,
+                    )
+                    download_srt_btn = gr.DownloadButton(
+                        "Phụ đề .SRT",
+                        variant="secondary",
+                        visible=False,
+                        elem_classes="download-btn",
+                        elem_id="dl-srt-real",
+                        scale=1,
+                    )
 
                 gr.HTML("""
                 <div class="tips-card">

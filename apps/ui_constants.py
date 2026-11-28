@@ -948,6 +948,327 @@ summary:focus-visible,
     font-size: 13px !important;
 }
 
+/* ---- 4.7 Unified 4-State Progress Card (idle / running / done / error) ---- */
+#studio-progress-host {
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    margin: 0 !important;
+    overflow: visible !important;
+}
+.progress-card {
+    overflow: visible !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.progress-card[data-state="running"] {
+    border-color: var(--accent-border) !important;
+    box-shadow: 0 10px 30px rgba(109, 74, 255, 0.12);
+}
+.progress-card[data-state="error"] {
+    border-color: var(--danger-border) !important;
+}
+.prog-view[hidden] {
+    display: none !important;
+}
+.prog-step-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft-bg-2);
+    border: 1px solid var(--accent-border);
+    color: var(--accent-text);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.3;
+}
+.prog-step-pill.is-subtle {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--text-muted);
+}
+.prog-step-pill.is-ready-pill {
+    background: var(--success-bg);
+    border-color: rgba(52, 211, 153, 0.28);
+    color: var(--success-text);
+}
+.pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #9F85FF;
+    animation: studioPulse 1.4s ease-in-out infinite;
+    flex-shrink: 0;
+}
+@keyframes studioPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.85); }
+}
+
+.metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0 0 14px 0;
+}
+.metric-cell {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-input);
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.metric-lbl {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-muted);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+.metric-val {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.prog-cap-note {
+    margin: 0 0 16px 0 !important;
+    font-size: 12.5px !important;
+    line-height: 1.5 !important;
+    color: var(--text-muted) !important;
+    overflow-wrap: anywhere;
+}
+
+.prog-cta-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.prog-cta-stack[hidden] {
+    display: none !important;
+}
+.studio-primary-cta {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 18px;
+    border-radius: var(--radius-input);
+    border: 1px solid transparent;
+    background: var(--accent);
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: background 0.15s ease, opacity 0.15s ease;
+}
+.studio-primary-cta:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+.studio-primary-cta:disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+}
+.studio-secondary-cta {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: var(--radius-input);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.studio-secondary-cta:hover:not(:disabled) {
+    background: #22293D;
+    border-color: var(--accent);
+}
+.studio-secondary-cta:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+}
+
+/* Running state typography & animated striped progress bar */
+.run-phase-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+.run-phase-titles {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.run-phase-main {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.run-phase-sub {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-muted);
+    line-height: 1.45;
+    margin-top: 2px;
+    overflow-wrap: anywhere;
+}
+.run-pct-big {
+    font-size: 44px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+.run-bar-track {
+    width: 100%;
+    height: 12px;
+    border-radius: var(--radius-pill);
+    background: #262E40;
+    overflow: hidden;
+    margin-bottom: 8px;
+}
+.run-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    background-image: linear-gradient(
+        45deg,
+        rgba(255, 255, 255, 0.16) 25%,
+        transparent 25%,
+        transparent 50%,
+        rgba(255, 255, 255, 0.16) 50%,
+        rgba(255, 255, 255, 0.16) 75%,
+        transparent 75%,
+        transparent
+    );
+    background-size: 24px 24px;
+    animation: studioBarStripes 1s linear infinite;
+    transition: width 0.4s ease;
+}
+@keyframes studioBarStripes {
+    from { background-position: 0 0; }
+    to { background-position: 24px 0; }
+}
+.run-bar-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 14px;
+}
+
+.prog-warn-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 11px 13px;
+    border-radius: var(--radius-input);
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
+    font-size: 12.5px;
+    line-height: 1.5;
+    margin-bottom: 14px;
+    overflow-wrap: anywhere;
+}
+.prog-warn-banner svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+.prog-warn-banner.is-danger {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+}
+
+.studio-stop-btn {
+    width: 100%;
+    min-height: 46px;
+    padding: 0 16px;
+    border-radius: var(--radius-input);
+    background: var(--danger-bg);
+    border: 1px solid var(--danger-border);
+    color: var(--danger-text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.studio-stop-btn:hover {
+    background: #311C22;
+    border-color: #823A40;
+}
+
+.prog-done-desc {
+    margin: 0 0 16px 0 !important;
+    font-size: 13.5px !important;
+    line-height: 1.55 !important;
+    color: var(--text-muted) !important;
+    overflow-wrap: anywhere;
+}
+.is-danger-title {
+    color: var(--danger-text) !important;
+}
+.prog-error-box {
+    padding: 12px 14px;
+    border-radius: var(--radius-input);
+    background: var(--danger-bg);
+    border: 1px solid var(--danger-border);
+    color: var(--danger-text);
+    font-size: 13.5px;
+    line-height: 1.55;
+    margin-bottom: 14px;
+    overflow-wrap: anywhere;
+}
+#btn-open-hf-editor {
+    min-height: 44px !important;
+}
+
+@media (max-width: 699px) {
+    .metric-val {
+        font-size: 14px;
+    }
+    .run-pct-big {
+        font-size: 36px;
+    }
+}
+@media (max-width: 419px) {
+    .metrics-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* ---- Segmented Mode Tabs (Spec Section 4.2) ---- */
 #main-tabs > .tab-wrapper,
 #main-tabs > .tab-nav,
@@ -1268,6 +1589,38 @@ STUDIO_TAB_NAV_JS = r"""
       return;
     }
 
+    const createVidBtn = ev.target.closest && ev.target.closest('#ui-btn-create-video, #ui-btn-again-video');
+    if (createVidBtn) {
+      lastActionBtnId = 'btn-generate-video';
+      clickRealGradioBtn('btn-generate-video');
+      return;
+    }
+
+    const prevVidBtn = ev.target.closest && ev.target.closest('#ui-btn-preview-video');
+    if (prevVidBtn) {
+      lastActionBtnId = 'btn-preview-video';
+      clickRealGradioBtn('btn-preview-video');
+      return;
+    }
+
+    const retryBtn = ev.target.closest && ev.target.closest('#ui-btn-retry');
+    if (retryBtn) {
+      clickRealGradioBtn(lastActionBtnId || 'btn-generate-video');
+      return;
+    }
+
+    const stopUiBtn = ev.target.closest && ev.target.closest('#ui-btn-stop');
+    if (stopUiBtn) {
+      window.__studioConfirm({
+        title: 'Dừng xử lý?',
+        desc: 'Dừng xử lý? Tiến độ hiện tại sẽ mất.',
+        okLabel: 'Dừng xử lý',
+        triggerEl: stopUiBtn,
+        onConfirm: () => clickRealGradioBtn('btn-stop-real'),
+      });
+      return;
+    }
+
     const step4Btn = ev.target.closest && ev.target.closest('#vid-step-4-toggle');
     if (step4Btn) {
       const body = document.getElementById('vid-step-4-body');
@@ -1338,6 +1691,277 @@ STUDIO_TAB_NAV_JS = r"""
     }
   });
 
+  // ---- Spec Section 4.7 & 5: Frontend Progress Parser & 4-State Card Sync ----
+  const ENABLE_SLOW_WARNING = true;
+  let lastActionBtnId = 'btn-generate-video';
+  let lastAnnouncedKey = '';
+  let cachedInitEstSec = 0;
+  let cachedStallSec = 180;
+  let cachedHardCapSec = 1800;
+  let cachedThreads = '4';
+
+  const parseSec = (str) => {
+    if (!str) return 0;
+    const s = String(str).trim();
+    const m1 = s.match(/(?:(\d+)\s*(?:phút|m)\s*)?(\d+(?:\.\d+)?)\s*s\b/i);
+    if (m1) return (parseInt(m1[1] || '0', 10) * 60) + parseFloat(m1[2] || '0');
+    const m2 = s.match(/(\d+)\s*phút/i);
+    if (m2) return parseInt(m2[1], 10) * 60;
+    return 0;
+  };
+
+  const fmtPadMinSec = (sec, approx = false) => {
+    const total = Math.max(0, Math.round(Number(sec) || 0));
+    const m = Math.floor(total / 60);
+    const rem = String(total % 60).padStart(2, '0');
+    return `${approx ? '~' : ''}${m} phút ${rem}s`;
+  };
+
+  const announcePolite = (key, text) => {
+    if (!key || key === lastAnnouncedKey) return;
+    lastAnnouncedKey = key;
+    const live = document.getElementById('prog-sr-live');
+    if (live) live.textContent = text;
+  };
+
+  const clickRealGradioBtn = (elemId) => {
+    const host = document.getElementById(elemId);
+    if (!host) return;
+    const btn = host.tagName === 'BUTTON' ? host : host.querySelector('button');
+    if (btn && !btn.disabled) btn.click();
+  };
+
+  const parseIdleEstimate = (rawEst) => {
+    if (!rawEst) return null;
+    const clean = rawEst.replace(/\*\*/g, '');
+    const mVid = clean.match(/Video\s*[≈~]\s*((?:\d+\s*phút\s*)?\d+s)/i);
+    const mEst = clean.match(/(?:Render\s+)?Ước tính\s*[≈~]\s*((?:\d+\s*phút\s*)?\d+s)/i);
+    const mPrev = clean.match(/Xem thử\s*\d+s\s*[≈~]\s*((?:\d+\s*phút\s*)?\d+s)/i);
+    const mThr = clean.match(/(\d+|auto)\s*luồng/i);
+    const mStall = clean.match(/(?:đứng im|Treo)\s*>\s*((?:\d+\s*phút\s*)?\d+s)/i);
+    const mCap = clean.match(/trần(?:\s*tối đa)?\s*((?:\d+\s*phút\s*)?\d+s)/i);
+    return {
+      vidSec: mVid ? parseSec(mVid[1]) : 0,
+      estSec: mEst ? parseSec(mEst[1]) : 0,
+      prevSec: mPrev ? parseSec(mPrev[1]) : 0,
+      threads: mThr ? mThr[1] : null,
+      stallSec: mStall ? parseSec(mStall[1]) : 0,
+      capSec: mCap ? parseSec(mCap[1]) : 0,
+    };
+  };
+
+  const syncProgressCard = () => {
+    const card = document.getElementById('studio-progress-card');
+    if (!card) return;
+
+    const isVideoTab = isShown(document.getElementById('tab-video'));
+    const statusTa = document.querySelector('#status-output-src textarea, #status-output-src input');
+    const runEstTa = document.querySelector('#estimate-output-src textarea, #estimate-output-src input');
+    const idleEstEl = document.getElementById('vid-estimate-src');
+    const genBtnReal = document.querySelector('#btn-generate-video button, #btn-generate-video');
+    const prevBtnReal = document.querySelector('#btn-preview-video button, #btn-preview-video');
+    const stopBtnReal = document.querySelector('#btn-stop-real button, #btn-stop-real');
+
+    const rawStatus = (statusTa ? statusTa.value : '').trim();
+    const rawRunEst = (runEstTa ? runEstTa.value : '').trim();
+    const rawIdleEst = (idleEstEl ? idleEstEl.textContent : '').trim();
+
+    // Update cached baseline estimates from vid_estimate_src & estimate_output
+    const parsedIdle = parseIdleEstimate(rawIdleEst);
+    const parsedRun = parseIdleEstimate(rawRunEst);
+    if (parsedIdle) {
+      if (parsedIdle.estSec > 0 && !(stopBtnReal && !stopBtnReal.disabled)) cachedInitEstSec = parsedIdle.estSec;
+      if (parsedIdle.stallSec > 0) cachedStallSec = parsedIdle.stallSec;
+      if (parsedIdle.capSec > 0) cachedHardCapSec = parsedIdle.capSec;
+      if (parsedIdle.threads) cachedThreads = parsedIdle.threads;
+    }
+    if (parsedRun) {
+      if (parsedRun.estSec > 0) cachedInitEstSec = parsedRun.estSec;
+      if (parsedRun.stallSec > 0) cachedStallSec = parsedRun.stallSec;
+      if (parsedRun.capSec > 0) cachedHardCapSec = parsedRun.capSec;
+      if (parsedRun.threads) cachedThreads = parsedRun.threads;
+    }
+
+    // Mirror idle CTA button readiness & labels
+    const uiCreateBtn = document.getElementById('ui-btn-create-video');
+    const uiPrevBtn = document.getElementById('ui-btn-preview-video');
+    const uiPrevLbl = document.getElementById('ui-btn-preview-video-lbl');
+    const idleCtas = document.getElementById('idle-video-ctas');
+    const doneCtas = document.getElementById('done-video-ctas');
+    const modelPill = document.getElementById('prog-idle-model-pill');
+
+    const readyToRun = !!(genBtnReal && !genBtnReal.disabled);
+    if (uiCreateBtn) uiCreateBtn.disabled = !readyToRun;
+    if (uiPrevBtn) uiPrevBtn.disabled = !(prevBtnReal && !prevBtnReal.disabled);
+    if (uiPrevLbl && parsedIdle && parsedIdle.prevSec > 0) {
+      uiPrevLbl.textContent = `Xem thử 5s đầu · ${fmtPadMinSec(parsedIdle.prevSec, true)}`;
+    }
+    if (idleCtas) idleCtas.hidden = !isVideoTab;
+    if (doneCtas) doneCtas.hidden = !isVideoTab;
+    if (modelPill) {
+      modelPill.textContent = readyToRun ? 'Sẵn sàng' : 'Đang nạp mô hình...';
+      modelPill.classList.toggle('is-ready-pill', readyToRun);
+      modelPill.classList.toggle('is-subtle', !readyToRun);
+    }
+
+    // Populate IDLE metrics
+    if (parsedIdle) {
+      const elVid = document.getElementById('idle-vid-dur');
+      const elEst = document.getElementById('idle-est-dur');
+      const elThr = document.getElementById('idle-threads');
+      const elCap = document.getElementById('idle-cap-note');
+      if (elVid && parsedIdle.vidSec > 0) elVid.textContent = fmtPadMinSec(parsedIdle.vidSec, true);
+      if (elEst && parsedIdle.estSec > 0) elEst.textContent = fmtPadMinSec(parsedIdle.estSec, true);
+      if (elThr && cachedThreads) elThr.textContent = `${cachedThreads} luồng`;
+      if (elCap) {
+        elCap.textContent = `Chỉ dừng khi một luồng treo >${fmtPadMinSec(cachedStallSec)} · trần tổng ${fmtPadMinSec(cachedHardCapSec)}`;
+      }
+      const footerDur = document.getElementById('vid-footer-dur');
+      if (footerDur && parsedIdle.vidSec > 0) {
+        footerDur.textContent = `Độ dài video ước tính ${fmtPadMinSec(parsedIdle.vidSec, true)}`;
+      }
+    }
+
+    // Classify current state: idle | running | done | error
+    let state = 'idle';
+    const isInitialBanner = !rawStatus || rawStatus.includes('Sẵn sàng. Chọn giọng');
+    const isStoppedMsg = rawStatus.startsWith('⏹️') || rawStatus.includes('Đã dừng');
+    const isErrorMsg = rawStatus.startsWith('❌') || rawStatus.startsWith('⚠️') || rawStatus.includes('thất bại') || rawStatus.includes('bị treo') || rawStatus.includes('vượt trần');
+    const isFinalDone =
+      (rawStatus.startsWith('✅') || rawStatus.startsWith('👀')) &&
+      !rawStatus.startsWith('[Bước 1/') &&
+      !rawStatus.startsWith('[Xem thử 1/');
+    const stopActive = !!(stopBtnReal && !stopBtnReal.disabled);
+
+    if (isErrorMsg || isStoppedMsg) {
+      state = 'error';
+    } else if (isFinalDone && !stopActive) {
+      state = 'done';
+    } else if (!isInitialBanner || stopActive) {
+      state = 'running';
+    }
+
+    card.dataset.state = state;
+    card.querySelector('.prog-view-idle').hidden = state !== 'idle';
+    card.querySelector('.prog-view-running').hidden = state !== 'running';
+    card.querySelector('.prog-view-done').hidden = state !== 'done';
+    card.querySelector('.prog-view-error').hidden = state !== 'error';
+
+    if (state === 'running') {
+      let body = rawStatus;
+      let stepLabel = isVideoTab ? 'Bước 1/2 · Chuẩn bị' : 'Đang tạo giọng nói';
+      const mStep = body.match(/^\[(Bước|Xem thử)\s+(\d+)\/(\d+)\s*·\s*([^\]]+)\]\s*(.*)$/);
+      if (mStep) {
+        stepLabel = `${mStep[1]} ${mStep[2]}/${mStep[3]} · ${mStep[4].trim()}`;
+        body = mStep[5].trim();
+      }
+      // Strip leading decorative emoji from backend status text
+      const cleanBody = body.replace(/^[^\p{L}\p{N}\[]+/u, '').trim();
+
+      let phaseLabel = mStep && mStep[2] === '1' ? 'Đang tạo giọng đọc' : 'Đang dựng video';
+      let subPhase = cleanBody || 'Đang xử lý...';
+      let pct = mStep && mStep[2] === '2' ? 8 : 4;
+      let framesTxt = mStep && mStep[2] === '1' ? 'Chuẩn hóa kịch bản & âm thanh' : 'Đang chuẩn bị khung hình';
+      let elapsedSec = 0;
+      let remSec = 0;
+
+      // Match HyperFrames @hf-progress tick
+      const mHf = cleanBody.match(/(Đang xuất MP4):\s*(\d+)%\s*—\s*([^·(]+?)(?:\s*\((\d+)\/(\d+)\s*khung\))?\s*·\s*Đã chạy\s*((?:\d+\s*phút\s*)?\d+s)(?:\s*·\s*Còn\s*~?((?:\d+\s*phút\s*)?\d+s))?/i);
+      if (mHf) {
+        phaseLabel = mHf[1].trim();
+        pct = Math.max(0, Math.min(100, parseInt(mHf[2], 10) || 0));
+        subPhase = mHf[3].trim();
+        if (mHf[4] && mHf[5]) {
+          framesTxt = `Khung hình ${mHf[4]} / ${mHf[5]}`;
+        } else {
+          framesTxt = subPhase;
+        }
+        elapsedSec = parseSec(mHf[6]);
+        remSec = mHf[7] ? parseSec(mHf[7]) : 0;
+        const mThrInStatus = cleanBody.match(/(\d+|auto)\s*luồng/i);
+        if (mThrInStatus) cachedThreads = mThrInStatus[1];
+        const mStallInStatus = cleanBody.match(/treo\s*>\s*((?:\d+\s*phút\s*)?\d+s)/i);
+        if (mStallInStatus) cachedStallSec = parseSec(mStallInStatus[1]);
+      } else {
+        // Match Step 1 TTS segment progress
+        const mSeg = cleanBody.match(/(?:Đang xử lý (?:đoạn|batch|lô)|Đã xong)\s+(\d+)\/(\d+)/i);
+        if (mSeg) {
+          const curS = parseInt(mSeg[1], 10) || 1;
+          const totS = Math.max(1, parseInt(mSeg[2], 10) || 1);
+          pct = Math.min(96, Math.round((curS / totS) * 100));
+          framesTxt = `Đoạn ${curS} / ${totS}`;
+          subPhase = `Đang tổng hợp giọng đọc (${curS}/${totS})`;
+        }
+        const mRemTts = (cleanBody + ' ' + rawRunEst).match(/còn lại:\s*((?:\d+\s*(?:phút|m)\s*)?\d+s)/i);
+        if (mRemTts) remSec = parseSec(mRemTts[1]);
+      }
+
+      document.getElementById('run-heading').textContent = isVideoTab ? 'Đang dựng video' : 'Đang xử lý âm thanh';
+      document.getElementById('run-step-text').textContent = stepLabel;
+      document.getElementById('run-phase-label').textContent = phaseLabel;
+      document.getElementById('run-subphase-label').textContent = subPhase;
+      document.getElementById('run-pct-big').textContent = `${pct}%`;
+
+      const fill = document.getElementById('run-bar-fill');
+      const barAria = document.getElementById('run-bar-aria');
+      const nativeProg = document.getElementById('run-native-progress');
+      if (fill) fill.style.width = `${pct}%`;
+      if (barAria) barAria.setAttribute('aria-valuenow', String(pct));
+      if (nativeProg) {
+        nativeProg.value = pct;
+        nativeProg.textContent = `${pct}%`;
+      }
+
+      document.getElementById('run-frames-text').textContent = framesTxt;
+      document.getElementById('run-threads-text').textContent = `${cachedThreads} luồng song song`;
+      document.getElementById('run-elapsed').textContent = fmtPadMinSec(elapsedSec, false);
+      document.getElementById('run-remaining').textContent = remSec > 0 ? fmtPadMinSec(remSec, true) : 'Đang tính...';
+      document.getElementById('run-est-init').textContent = cachedInitEstSec > 0 ? fmtPadMinSec(cachedInitEstSec, true) : '—';
+
+      // Spec Section 5: Slow warning & Hard-cap danger banner calculation
+      const warnBox = document.getElementById('run-warn-banner');
+      const warnTxt = document.getElementById('run-warn-text');
+      const basePolicy = `Chỉ tự dừng khi một luồng treo >${fmtPadMinSec(cachedStallSec)} · trần tổng ${fmtPadMinSec(cachedHardCapSec)}.`;
+      const projected = elapsedSec + remSec;
+      const delta = (elapsedSec > 0 && remSec > 0 && cachedInitEstSec > 0) ? (projected - cachedInitEstSec) : 0;
+      const nearHardCap = cachedHardCapSec > 0 && projected > cachedHardCapSec * 0.8;
+
+      if (warnBox && warnTxt) {
+        warnBox.classList.toggle('is-danger', nearHardCap);
+        const prefixes = [];
+        if (nearHardCap) {
+          prefixes.push('Sắp chạm trần thời gian.');
+        } else if (ENABLE_SLOW_WARNING && delta > 60) {
+          prefixes.push(`Chậm hơn ước tính ${fmtPadMinSec(delta, true)}.`);
+        }
+        warnTxt.textContent = prefixes.length ? `${prefixes.join(' ')} ${basePolicy}` : basePolicy;
+      }
+
+      announcePolite(`run:${stepLabel}:${phaseLabel}`, `${stepLabel} — ${phaseLabel}: ${subPhase}`);
+    } else if (state === 'done') {
+      const mDoneSec = rawStatus.match(/(?:Render trong|48kHz\s*·|Thời gian:)\s*([\d.]+)s/i);
+      const doneSec = mDoneSec ? parseFloat(mDoneSec[1]) : 0;
+      const doneTimeTxt = document.getElementById('done-time-text');
+      const doneSummary = document.getElementById('done-summary-text');
+      if (doneTimeTxt) {
+        doneTimeTxt.textContent = doneSec > 0 ? `Tổng thời gian ${fmtPadMinSec(doneSec)}` : 'Hoàn thành';
+      }
+      if (doneSummary) {
+        doneSummary.textContent = rawStatus.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+      }
+      announcePolite(`done:${rawStatus.slice(0, 40)}`, 'Đã xử lý hoàn tất.');
+    } else if (state === 'error') {
+      const errHeading = document.getElementById('err-heading');
+      const errBadgeTxt = document.getElementById('err-badge-text');
+      const errMsgBox = document.getElementById('err-message-box');
+      if (errHeading) errHeading.textContent = isStoppedMsg ? 'Đã dừng xử lý' : 'Lỗi xử lý';
+      if (errBadgeTxt) errBadgeTxt.textContent = isStoppedMsg ? 'Đã dừng' : 'Cần kiểm tra';
+      if (errMsgBox) errMsgBox.textContent = rawStatus.replace(/^[^\p{L}\p{N}]+/u, '').trim() || 'Đã dừng xử lý.';
+      announcePolite(`err:${rawStatus.slice(0, 40)}`, errMsgBox ? errMsgBox.textContent : 'Lỗi xử lý');
+    } else {
+      lastAnnouncedKey = 'idle';
+    }
+  };
   const syncEnginePill = () => {
     const src = document.getElementById('vid-hf-status-src');
     const pill = document.getElementById('hf-engine-pill');
@@ -1360,12 +1984,13 @@ STUDIO_TAB_NAV_JS = r"""
   const schedule = () => {
     if (pending) return;
     pending = true;
-    requestAnimationFrame(() => { pending = false; sync(); syncEnginePill(); enhanceStepInputs(); });
+    requestAnimationFrame(() => { pending = false; sync(); syncEnginePill(); enhanceStepInputs(); syncProgressCard(); });
   };
   const start = () => {
     new MutationObserver(schedule).observe(document.body, {
-      subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'],
+      subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'disabled', 'href'],
     });
+    setInterval(syncProgressCard, 250);
     schedule();
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
