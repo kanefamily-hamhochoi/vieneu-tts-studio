@@ -251,8 +251,10 @@ body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
     .container { padding: 6px 8px 16px; }
 }
 
-/* ---- 2×2 studio tab picker (replaces Gradio's overflowing tab bar) ---- */
-#main-tabs > .tab-wrapper {
+/* ---- 2×2 studio tab picker (replaces Gradio 5 & 6 overflowing tab bar) ---- */
+#main-tabs > .tab-wrapper,
+#main-tabs > .tab-nav,
+#main-tabs > div > .tab-nav {
     display: none !important;
 }
 #studio-tab-nav-host { padding: 0 !important; border: none !important; background: transparent !important; }
@@ -315,13 +317,18 @@ STUDIO_TAB_NAV_JS = """
   const realTabButton = (tabId) => {
     const root = document.getElementById('main-tabs');
     if (!root) return null;
-    // Gradio renders a visible button, a hidden measuring copy, and (when space is short)
-    // an entry in the "⋯" overflow menu. Any of them selects the tab when clicked.
-    const byId = [...root.querySelectorAll('#' + tabId + '-button')];
+    // Supports both Gradio 5 (#<id>-button / .overflow-dropdown) and Gradio 6 ([role="tab"] / aria-controls)
+    const byId = [
+      ...root.querySelectorAll('#' + tabId + '-button'),
+      ...root.querySelectorAll('[role="tab"][aria-controls="' + tabId + '"]'),
+      ...root.querySelectorAll('[data-tab-id="' + tabId + '"]'),
+    ];
     const label = (document.querySelector('.studio-tab-btn[data-tab="' + tabId + '"]') || {}).textContent;
-    const overflow = [...root.querySelectorAll('.overflow-dropdown button')]
-      .filter(b => label && b.textContent.trim() === label.trim());
-    const usable = [...byId.filter(b => !b.closest('[aria-hidden="true"]')), ...overflow, ...byId];
+    const byLabel = label
+      ? [...root.querySelectorAll('.overflow-dropdown button, .tab-nav button, [role="tab"]')]
+          .filter(b => b.textContent && b.textContent.trim() === label.trim())
+      : [];
+    const usable = [...byId.filter(b => !b.closest('[aria-hidden="true"]')), ...byLabel, ...byId];
     return usable[0] || null;
   };
   const panel = (tabId) => document.getElementById(tabId);

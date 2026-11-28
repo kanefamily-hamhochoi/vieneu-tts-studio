@@ -118,13 +118,31 @@ def test_format_eta():
 
 
 def test_short_labels_fit_dropdowns():
+    from vieneu_utils.audio_postprocess import LOUDNESS_PRESETS, PAUSE_PROFILES
     from vieneu_utils.hyperframes_video import (
         ASPECT_PRESETS, BGM_PRESETS, CAPTION_STYLES, RENDER_QUALITIES, VISUAL_THEMES,
     )
 
-    for table in (ASPECT_PRESETS, BGM_PRESETS, CAPTION_STYLES, RENDER_QUALITIES, VISUAL_THEMES):
+    for table in (
+        ASPECT_PRESETS, BGM_PRESETS, CAPTION_STYLES,
+        RENDER_QUALITIES, VISUAL_THEMES, LOUDNESS_PRESETS, PAUSE_PROFILES,
+    ):
         for label in table:
             assert len(label) <= 32, label
+
+
+@pytest.mark.parametrize("mode", ["synth_meditation", "synth_rain"])
+def test_long_ambient_bgm_seamless_and_nan_free(mode):
+    # 45s spans >2 loop tiles (20s each): verify no NaN and smooth boundary at t=20s
+    sr = 44100
+    wav, _ = synthesize_ambient_bgm(45.0, mode=mode, sr=sr)
+    assert len(wav) == 45 * sr
+    assert not np.any(np.isnan(wav))
+    seam = 20 * sr
+    # Sample-to-sample step across the 20s tile seam must match normal interior slope (no click)
+    max_interior_step = float(np.max(np.abs(np.diff(wav[seam - 500 : seam]))))
+    seam_step = abs(float(wav[seam]) - float(wav[seam - 1]))
+    assert seam_step <= max_interior_step * 1.25 + 1e-4
 
 
 def test_preflight_reports_missing_cli_and_browser(monkeypatch):
@@ -140,3 +158,101 @@ def test_preflight_reports_missing_cli_and_browser(monkeypatch):
 def test_resolve_cmd_honours_env_override(monkeypatch):
     monkeypatch.setenv("HYPERFRAMES_CMD", "mycli --flag")
     assert resolve_hyperframes_cmd() == ["mycli", "--flag"]
+
+
+def test_resolve_hyperframes_workers_scales_with_cpu_and_ram(monkeypatch):
+    from vieneu_utils.hyperframes_video import resolve_hyperframes_workers
+
+    monkeypatch.delenv("HYPERFRAMES_WORKERS", raising=False)
+    # 8-core laptop with plenty of free RAM -> 4 workers
+    assert resolve_hyperframes_workers(cpu_count=8, total_ram_mb=16000, avail_ram_mb=3500) == "4"
+    # 8-core laptop with ~1.8 GB free RAM -> still 4 workers
+    assert resolve_hyperframes_workers(cpu_count=8, total_ram_mb=16000, avail_ram_mb=1840) == "4"
+    # Tight free RAM (~1.1 GB) -> throttles down to 2 workers to prevent swap thrashing
+    assert resolve_hyperframes_workers(cpu_count=8, total_ram_mb=16000, avail_ram_mb=1100) == "2"
+    # Small 1-2 GB cloud container -> pins to 1 worker
+    assert resolve_hyperframes_workers(cpu_count=8, total_ram_mb=1024, avail_ram_mb=800) == "1"
+    # Explicit env override wins
+    monkeypatch.setenv("HYPERFRAMES_WORKERS", "6")
+    assert resolve_hyperframes_workers(cpu_count=2, total_ram_mb=4096, avail_ram_mb=900) == "6"
+    monkeypatch.setenv("HYPERFRAMES_WORKERS", "auto")
+    assert resolve_hyperframes_workers(cpu_count=4, total_ram_mb=8192, avail_ram_mb=4000) == "auto"
+
+
+def test_compute_render_timeouts_never_shorter_than_estimate(monkeypatch):
+    from vieneu_utils.hyperframes_video import compute_render_timeouts, estimate_render_seconds
+
+    monkeypatch.delenv("HYPERFRAMES_STALL_TIMEOUT_SEC", raising=False)
+    monkeypatch.delenv("HYPERFRAMES_MAX_TIMEOUT_SEC", raising=False)
+
+    for dur in (78.7, 300.0):
+        est = estimate_render_seconds(dur, "looks")
+        stall_sec, wall_sec = compute_render_timeouts(dur, fps=30, quality_flag="looks")
+        assert stall_sec == pytest.approx(180.0)
+        assert wall_sec >= max(1800.0, est * 4.0)
+
+    monkeypatch.setenv("HYPERFRAMES_STALL_TIMEOUT_SEC", "240")
+    monkeypatch.setenv("HYPERFRAMES_MAX_TIMEOUT_SEC", "3600")
+    s2, w2 = compute_render_timeouts(60.0, fps=30, quality_flag="looks")
+    assert s2 == pytest.approx(240.0) and w2 == pytest.approx(3600.0)
+
+
+def test_render_stall_watchdog_aborts_frozen_process(tmp_path, monkeypatch):
+    import io
+    import soundfile as sf
+    import vieneu_utils.hyperframes_video as hv
+
+    wav_path = tmp_path / "voice.wav"
+    sf.write(str(wav_path), np.zeros(8000, dtype=np.float32), 8000)
+
+    monkeypatch.setenv("HYPERFRAMES_STALL_TIMEOUT_SEC", "0.2")
+    monkeypatch.setenv("HYPERFRAMES_WORKERS", "3")
+    monkeypatch.setattr(hv, "resolve_hyperframes_cmd", lambda: ["fake-hf"])
+
+    def _fake_run(args, **kwargs):
+        class _Res:
+            returncode = 0
+            stdout = ""
+            stderr = ""
+        if "init" in args:
+            os.makedirs(args[args.index("init") + 1], exist_ok=True)
+        return _Res()
+
+    class _FrozenPopen:
+        def __init__(self, args, **kwargs):
+            assert "--workers" in args and args[args.index("--workers") + 1] == "3"
+            self.pid = 999999
+            self.returncode = None
+            r_fd, w_fd = os.pipe()
+            self._w_fd = w_fd
+            self.stdout = io.open(r_fd, "r", encoding="utf-8")
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self, timeout=None):
+            return 0
+
+    def _fake_kill(proc):
+        proc.returncode = -9
+        try:
+            os.close(proc._w_fd)
+        except OSError:
+            pass
+
+    import os
+    monkeypatch.setattr(hv.subprocess, "run", _fake_run)
+    monkeypatch.setattr(hv.subprocess, "Popen", _FrozenPopen)
+    monkeypatch.setattr(hv, "_kill_process_tree", _fake_kill)
+
+    msgs = [
+        status
+        for _mp4, status, _proj in hv.render_hyperframes_mp4(
+            str(wav_path),
+            None,
+            bgm_label="🔇 Không nhạc nền",
+            output_dir=str(tmp_path / "out"),
+        )
+    ]
+    assert any("⚡ 3 luồng" in m for m in msgs)
+    assert "bị treo" in msgs[-1] and "đứng im" in msgs[-1]

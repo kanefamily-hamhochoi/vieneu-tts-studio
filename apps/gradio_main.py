@@ -53,6 +53,7 @@ from apps.ui_utils import (
     on_custom_id_change
 )
 from vieneu_utils.audio_postprocess import (
+    DEFAULT_LOUDNESS_PRESET,
     LOUDNESS_PRESETS,
     PAUSE_PROFILES,
     apply_pronunciation_overrides,
@@ -60,6 +61,7 @@ from vieneu_utils.audio_postprocess import (
     build_srt_from_segments,
     master_audio_loudness,
     parse_script_with_smart_pauses,
+    resolve_loudness_preset,
 )
 from vieneu_utils.hyperframes_video import (
     ASPECT_PRESETS,
@@ -69,10 +71,12 @@ from vieneu_utils.hyperframes_video import (
     RENDER_QUALITIES,
     VISUAL_THEMES,
     check_hyperframes_ready,
+    compute_render_timeouts,
     estimate_render_seconds,
     format_eta,
     launch_hyperframes_preview,
     render_hyperframes_mp4,
+    resolve_hyperframes_workers,
 )
 
 
@@ -924,8 +928,7 @@ STYLE_LABEL_TO_KEY = {"Tự nhiên": "tu_nhien", "Tin tức": "tin_tuc", "Kể c
 
 
 def _resolve_loudness_targets(loudness_mode: str) -> tuple[float | None, float]:
-    default_pair = (-16.0, -1.5)
-    return LOUDNESS_PRESETS.get(loudness_mode, default_pair)
+    return resolve_loudness_preset(loudness_mode)
 
 
 def synthesize_speech(text: str, voice_choice: str, custom_audio, custom_text: str,
@@ -934,7 +937,7 @@ def synthesize_speech(text: str, voice_choice: str, custom_audio, custom_text: s
                       style_choice: str = "Tự nhiên", denoise_ref: bool = True, session_id: str = None,
                       pause_sentence: float = 0.28, pause_ellipsis: float = 0.85,
                       pause_paragraph: float = 0.65, pause_section: float = 1.60,
-                      loudness_mode: str = "📱 TikTok / YouTube (-16 LUFS · Chống rè -1.5 dBTP)",
+                      loudness_mode: str = DEFAULT_LOUDNESS_PRESET,
                       pronunciation_rules: str = ""):
     """Synthesis with optimization support and max batch size control"""
     global tts, current_backbone, current_codec, model_loaded, using_lmdeploy
@@ -1541,7 +1544,7 @@ _STOP_EVENT = _SessionStopRegistry()
 # --- 3. CONVERSATION LOGIC ---
 
 def _synthesize_conversation_v3(lines, mapping, temperature, max_chars_chunk, silence_duration,
-                                loudness_mode="📱 TikTok / YouTube (-16 LUFS · Chống rè -1.5 dBTP)",
+                                loudness_mode=DEFAULT_LOUDNESS_PRESET,
                                 pronunciation_rules=""):
     """v3 Turbo conversation: batch the WHOLE conversation at batch size 32.
 
@@ -1709,7 +1712,7 @@ def synthesize_conversation(
     temperature       = args[MAX_SPEAKERS * 2 + 1]
     max_chars_chunk   = args[MAX_SPEAKERS * 2 + 2]
     session_id        = args[MAX_SPEAKERS * 2 + 3] if len(args) > MAX_SPEAKERS * 2 + 3 else None
-    loudness_mode     = args[MAX_SPEAKERS * 2 + 4] if len(args) > MAX_SPEAKERS * 2 + 4 else "📱 TikTok / YouTube (-16 LUFS · Chống rè -1.5 dBTP)"
+    loudness_mode     = args[MAX_SPEAKERS * 2 + 4] if len(args) > MAX_SPEAKERS * 2 + 4 else DEFAULT_LOUDNESS_PRESET
     pronunciation_rules = args[MAX_SPEAKERS * 2 + 5] if len(args) > MAX_SPEAKERS * 2 + 5 else ""
 
     global tts, model_loaded, using_lmdeploy
@@ -3303,11 +3306,14 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                 video_sec = 0.0
             if preview:
                 video_sec = min(video_sec, PREVIEW_SECONDS)
-                q_flag = "draft"
+                q_flag, q_fps = "draft", 24
             else:
-                q_flag = RENDER_QUALITIES.get(quality_label, ("looks", 30))[0]
+                q_flag, q_fps = RENDER_QUALITIES.get(quality_label, ("looks", 30))
+            workers_lbl = resolve_hyperframes_workers()
+            stall_t, wall_t = compute_render_timeouts(video_sec, q_fps, q_flag)
             render_est = (
-                f"⏱️ Render video ~{video_sec:.0f}s: ước tính ~{format_eta(estimate_render_seconds(video_sec, q_flag))}"
+                f"⏱️ Video ~{format_eta(video_sec)} · Ước tính ~{format_eta(estimate_render_seconds(video_sec, q_flag))} "
+                f"· ⚡ {workers_lbl} luồng · 🛡️ Treo >{format_eta(stall_t)} mới dừng (trần {format_eta(wall_t)})"
                 if video_sec > 0 else ""
             )
             yield gr.update(visible=False), wav_to_use, f"[{step_tag} 2/2 · Dựng Video] Đang chuẩn bị...", render_est, srt_to_use, None
@@ -3339,7 +3345,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
 
         def _estimate_video_md(mode_val, script_text, existing_wav, quality_label):
             """Live 'how long will this take' hint shown under the export buttons."""
-            q_flag = RENDER_QUALITIES.get(quality_label, ("looks", 30))[0]
+            q_flag, q_fps = RENDER_QUALITIES.get(quality_label, ("looks", 30))
             if "Tạo mới" in (mode_val or ""):
                 # ~11 spoken chars/s for calm Vietnamese narration, plus explicit/structural pauses
                 clean = re.sub(r"\[[^\]]*\]", " ", script_text or "")
@@ -3357,8 +3363,13 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
             video_sec = voice_sec + 2.4
             full = format_eta(estimate_render_seconds(video_sec, q_flag))
             prev = format_eta(estimate_render_seconds(min(video_sec, PREVIEW_SECONDS), "draft"))
+            workers_lbl = resolve_hyperframes_workers()
+            stall_t, wall_t = compute_render_timeouts(video_sec, q_fps, q_flag)
             return gr.update(
-                value=f"⏱️ Video ≈ {format_eta(video_sec)} ({src_note}) · Render ước tính **≈ {full}** · Xem thử 5s **≈ {prev}**"
+                value=(
+                    f"⏱️ Video ≈ {format_eta(video_sec)} ({src_note}) · Render ước tính **≈ {full}** (**⚡ {workers_lbl} luồng**) "
+                    f"· Xem thử 5s **≈ {prev}** · 🛡️ Tự dừng nếu đứng im **>{format_eta(stall_t)}** (trần tối đa **{format_eta(wall_t)}**)"
+                )
             )
 
         def _prepare_video_ui():

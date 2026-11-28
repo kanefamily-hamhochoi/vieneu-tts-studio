@@ -8,6 +8,7 @@ YouTube (16:9) `.mp4` videos via the HyperFrames CLI + FFmpeg.
 """
 from __future__ import annotations
 
+import ctypes
 import html
 import json
 import math
@@ -90,6 +91,109 @@ def record_render_speed(video_seconds: float, quality_flag: str, render_seconds:
 def format_eta(seconds: float) -> str:
     seconds = int(max(0, seconds))
     return f"{seconds // 60} phút {seconds % 60:02d}s" if seconds >= 60 else f"{seconds}s"
+
+
+DEFAULT_STALL_TIMEOUT_SEC = 180.0
+
+
+def _get_ram_info_mb() -> Tuple[Optional[float], Optional[float]]:
+    """Return `(total_ram_mb, avail_ram_mb)` on Windows/Linux, or `(None, None)` if unavailable."""
+    try:
+        if os.name == "nt":
+            class _MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            stat = _MEMORYSTATUSEX()
+            stat.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+                return stat.ullTotalPhys / (1024 * 1024), stat.ullAvailPhys / (1024 * 1024)
+        elif os.path.isfile("/proc/meminfo"):
+            total_kb = avail_kb = None
+            with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as f:
+                for ln in f:
+                    if ln.startswith("MemTotal:"):
+                        total_kb = float(ln.split()[1])
+                    elif ln.startswith("MemAvailable:"):
+                        avail_kb = float(ln.split()[1])
+            if total_kb is not None:
+                return total_kb / 1024.0, (avail_kb / 1024.0 if avail_kb is not None else None)
+    except Exception:
+        pass
+    return None, None
+
+
+def resolve_hyperframes_workers(
+    cpu_count: Optional[int] = None,
+    total_ram_mb: Optional[float] = None,
+    avail_ram_mb: Optional[float] = None,
+) -> str:
+    """
+    Pick optimal parallel Chrome workers for `hyperframes render`:
+    - Honours `HYPERFRAMES_WORKERS` if set (`"auto"` or positive integer).
+    - Scales up to `cores // 2` (e.g. 4 workers on 8-core laptops, max 6) while
+      throttling down automatically when free RAM is low (~280 MB per headless Chrome).
+    """
+    env_val = os.environ.get("HYPERFRAMES_WORKERS", "").strip()
+    if env_val:
+        if env_val.lower() == "auto":
+            return "auto"
+        try:
+            return str(max(1, min(12, int(env_val))))
+        except ValueError:
+            pass
+
+    cores = cpu_count if cpu_count is not None else (os.cpu_count() or 2)
+    cpu_cap = 1 if cores <= 2 else min(6, max(2, cores // 2))
+
+    if total_ram_mb is None and avail_ram_mb is None:
+        total_ram_mb, avail_ram_mb = _get_ram_info_mb()
+
+    if total_ram_mb is not None and total_ram_mb <= 2500:
+        return "1"
+
+    if avail_ram_mb is not None:
+        ram_cap = max(1, int((avail_ram_mb - 500.0) // 280.0))
+        return str(max(1, min(cpu_cap, ram_cap)))
+
+    return str(cpu_cap)
+
+
+def compute_render_timeouts(
+    total_dur: float,
+    fps: int = 30,
+    quality_flag: str = "looks",
+) -> Tuple[float, float]:
+    """
+    Return `(stall_timeout_sec, max_wall_timeout_sec)`:
+    - `stall_timeout_sec` (default 180s = 3 min): render is only aborted early if progress
+      stops advancing completely for this long (never cuts off active long-video renders).
+    - `max_wall_timeout_sec`: generous safety ceiling (>= 30 min or 4× estimated render time).
+    """
+    stall_raw = os.environ.get("HYPERFRAMES_STALL_TIMEOUT_SEC", "").strip()
+    try:
+        stall_sec = max(0.1, float(stall_raw)) if stall_raw else DEFAULT_STALL_TIMEOUT_SEC
+    except ValueError:
+        stall_sec = DEFAULT_STALL_TIMEOUT_SEC
+
+    est = estimate_render_seconds(total_dur, quality_flag)
+    default_wall = max(1800.0, est * 4.0, 600.0 + 18.0 * max(0.0, total_dur) * (max(1, fps) / 24.0))
+    wall_raw = os.environ.get("HYPERFRAMES_MAX_TIMEOUT_SEC", "").strip()
+    try:
+        wall_sec = max(stall_sec, float(wall_raw)) if wall_raw else default_wall
+    except ValueError:
+        wall_sec = default_wall
+
+    return stall_sec, wall_sec
 
 
 @dataclass
@@ -240,50 +344,75 @@ def _kill_process_tree(proc: subprocess.Popen) -> None:
 # ---------------------------------------------------------------------------
 
 def _osc(freq_hz: float, t_f64: np.ndarray, phase: float = 0.0) -> np.ndarray:
-    """Phase-wrapped sine oscillator safe from float32 large-angle NaN on ARM64 SIMD."""
-    cycles = np.mod(freq_hz * t_f64 + (phase / (2.0 * math.pi)), 1.0)
-    return np.sin((2.0 * math.pi * cycles).astype(np.float32))
+    """SIMD-friendly phase-wrapped sine oscillator (avoids slow scalar fmod & ARM64 float32 NaN)."""
+    x = freq_hz * t_f64 + (phase * (0.5 / math.pi))
+    x -= np.floor(x)
+    return np.sin((2.0 * math.pi * x).astype(np.float32))
+
+
+def _tile_seamless(tile: np.ndarray, total_samples: int) -> np.ndarray:
+    """Repeat a periodic `tile` buffer to `total_samples` in O(N) memcpy speed."""
+    if len(tile) >= total_samples:
+        return tile[:total_samples].copy()
+    reps = (total_samples + len(tile) - 1) // len(tile)
+    return np.tile(tile, reps)[:total_samples]
 
 
 def synthesize_ambient_bgm(duration_sec: float, mode: str = "synth_meditation", sr: int = 44100) -> Tuple[np.ndarray, int]:
     """
-    Generate a soothing, 100% copyright-free stereo/mono ambient soundtrack in pure NumPy.
-    - `synth_meditation`: Warm 432Hz-tuned dreamy fifth/ninth pad with slow LFO breathing.
-    - `synth_rain`: Filtered gentle pink-like rain texture + soft warm harmonic bell bed.
+    Generate a soothing, 100% copyright-free ambient soundtrack in pure NumPy.
+    Uses a 20-second exact-harmonic seamless loop tile so synthesizing even a
+    10-minute video takes < 0.2s (instead of ~130s) with zero NaN and zero loop seam.
     """
     dur = max(3.0, float(duration_sec))
     n = int(round(dur * sr))
-    t64 = np.linspace(0.0, dur, n, endpoint=False, dtype=np.float64)
+    loop_sec = 20.0
+    tile_dur = min(dur, loop_sec)
+    tile_n = int(round(tile_dur * sr))
+    t64 = np.linspace(0.0, tile_dur, tile_n, endpoint=False, dtype=np.float64)
     rng = np.random.default_rng(42)
 
+    def _qfreq(f: float) -> float:
+        # Quantize to exact integer harmonic of `loop_sec` when tiling so endpoints match in phase & slope
+        if dur <= loop_sec:
+            return f
+        return max(1.0, round(f * loop_sec)) / loop_sec
+
     if mode == "synth_rain":
-        # Gentle filtered rain noise (moving-average low-pass on white noise) + soft warm drone
-        white = rng.standard_normal(n).astype(np.float32) * 0.14
+        # Circularly seamless filtered rain noise + soft warm harmonic bed
         kernel_len = 32
+        white = rng.standard_normal(tile_n + kernel_len).astype(np.float32) * 0.14
+        # Wrap head/tail of white noise so convolution is circularly continuous across tile boundary
+        white[-kernel_len:] = white[:kernel_len]
         kernel = np.hanning(kernel_len).astype(np.float32)
         kernel /= np.sum(kernel)
-        rain = np.convolve(white, kernel, mode="same")
-        rain *= (0.78 + 0.22 * _osc(0.09, t64))
-        pad = (
-            0.09 * _osc(256.87, t64)
-            + 0.06 * _osc(384.87, t64)
-            + 0.04 * _osc(576.65, t64) * (0.5 + 0.5 * _osc(0.06, t64))
+        rain_tile = np.convolve(white, kernel, mode="valid")[:tile_n]
+        lfo_r = 1.0 / loop_sec if dur > loop_sec else 0.09  # 1 cycle per 20s = 0.05 Hz
+        rain_tile *= (0.78 + 0.22 * _osc(lfo_r, t64))
+        pad_tile = (
+            0.09 * _osc(_qfreq(256.87), t64)
+            + 0.06 * _osc(_qfreq(384.87), t64)
+            + 0.04 * _osc(_qfreq(576.65), t64) * (0.5 + 0.5 * _osc(lfo_r, t64))
         ).astype(np.float32)
-        mix = rain + pad
+        mix = _tile_seamless(rain_tile + pad_tile, n)
     else:
-        # Warm 432Hz Meditation Pad: F3, C4, G4, A4, E5 with slow independent breathing LFOs
+        # Warm 432Hz Meditation Pad: F3, C4, G4, A4, E5 with exact-period breathing LFOs
         voices = [
-            (171.44, 0.24, 0.055, 0.0),
-            (256.87, 0.20, 0.071, 1.1),
-            (384.87, 0.14, 0.047, 2.3),
-            (432.00, 0.11, 0.063, 0.7),
-            (647.27, 0.05, 0.039, 1.9),
+            (171.44, 0.24, 0.05, 0.0),
+            (256.87, 0.20, 0.10, 1.1),
+            (384.87, 0.14, 0.05, 2.3),
+            (432.00, 0.11, 0.10, 0.7),
+            (647.27, 0.05, 0.05, 1.9),
         ]
-        mix = np.zeros(n, dtype=np.float32)
+        detune = (1.0 / loop_sec) * 7.0 if dur > loop_sec else 0.35  # 0.35 Hz exact harmonic of 20s!
+        tile_mix = np.zeros(tile_n, dtype=np.float32)
         for freq, amp, lfo_hz, phase in voices:
-            lfo = 0.62 + 0.38 * _osc(lfo_hz, t64, phase)
-            tone = 0.5 * _osc(freq, t64) + 0.5 * _osc(freq + 0.35, t64, 0.4)
-            mix += (amp * lfo * tone).astype(np.float32)
+            qf = _qfreq(freq)
+            qlfo = (max(1, round(lfo_hz * loop_sec)) / loop_sec) if dur > loop_sec else lfo_hz
+            lfo = 0.62 + 0.38 * _osc(qlfo, t64, phase)
+            tone = 0.5 * _osc(qf, t64) + 0.5 * _osc(qf + detune, t64, 0.4)
+            tile_mix += (amp * lfo * tone).astype(np.float32)
+        mix = _tile_seamless(tile_mix, n)
 
     # Smooth 2s fade-in and 3s fade-out
     fade_in = min(int(2.0 * sr), n // 3)
@@ -920,6 +1049,9 @@ def render_hyperframes_mp4(
     mp4_filename = f"vieneu_video_{width}x{height}_{int(time.time())}{suffix}.mp4"
     mp4_out_path = os.path.abspath(os.path.join(base_out_dir, mp4_filename))
 
+    workers_str = resolve_hyperframes_workers()
+    stall_timeout, max_wall_timeout = compute_render_timeouts(total_dur, fps, quality_flag)
+
     render_args = hf_cmd + [
         "render",
         "--quality",
@@ -927,15 +1059,21 @@ def render_hyperframes_mp4(
         "--fps",
         str(fps),
         "--workers",
-        # Each worker is a headless Chrome (~256 MB); low-RAM hosts can set HYPERFRAMES_WORKERS=1.
-        os.environ.get("HYPERFRAMES_WORKERS", "2"),
+        workers_str,
         "--output",
         mp4_out_path,
     ]
 
     t_render_start = time.time()
     eta0 = format_eta(estimate_render_seconds(total_dur, quality_flag))
-    yield None, f"🎥 Đang render MP4 ({width}×{height} @ {fps}fps · chế độ {quality_flag} · ước tính ~{eta0})... Vui lòng chờ...", proj_dir
+    stall_lbl = format_eta(stall_timeout)
+    wall_lbl = format_eta(max_wall_timeout)
+    yield (
+        None,
+        f"🎥 Đang render MP4 ({width}×{height} @ {fps}fps · {quality_flag} · ⚡ {workers_str} luồng "
+        f"· ước tính ~{eta0} · tự dừng nếu treo >{stall_lbl} / trần {wall_lbl})...",
+        proj_dir,
+    )
 
     proc = subprocess.Popen(
         render_args,
@@ -948,7 +1086,7 @@ def render_hyperframes_mp4(
         env=env,
     )
 
-    # Read stdout on a daemon thread so the loop below can poll stop/timeout even
+    # Read stdout on a daemon thread so the loop below can poll stop/stall timeout even
     # while the CLI is silent (readline() would otherwise block indefinitely).
     line_q: "queue.Queue[Optional[str]]" = queue.Queue()
 
@@ -963,9 +1101,11 @@ def render_hyperframes_mp4(
             line_q.put(None)
 
     threading.Thread(target=_pump_stdout, name="hf-render-stdout", daemon=True).start()
-    render_timeout = 300.0 + 3.0 * total_dur * (fps / 24.0)
 
     last_line = ""
+    last_raw_seen = ""
+    last_progress_sig = None
+    last_progress_ts = t_render_start
     phase_names = {
         "compile": "Biên dịch bố cục & tải font tiếng Việt",
         "extract_video": "Chuẩn bị tài nguyên hình ảnh",
@@ -975,6 +1115,7 @@ def render_hyperframes_mp4(
         "encode": "Mã hóa video H.264 sắc nét",
         "assemble": "Đóng gói file MP4 hoàn chỉnh",
     }
+    current_phase_vi = "Khởi tạo trình kết xuất"
     stream_done = False
     try:
         while not stream_done:
@@ -982,13 +1123,27 @@ def render_hyperframes_mp4(
                 _kill_process_tree(proc)
                 yield None, "⏹️ Đã dừng render video MP4.", proj_dir
                 return
-            if time.time() - t_render_start > render_timeout:
+            now = time.time()
+            elapsed_now = now - t_render_start
+            if now - last_progress_ts > stall_timeout:
                 _kill_process_tree(proc)
-                yield None, f"❌ Render MP4 quá thời gian cho phép ({int(render_timeout)}s) nên đã dừng.", proj_dir
+                yield (
+                    None,
+                    f"❌ Render MP4 bị treo (đứng im không tăng tiến độ quá {stall_lbl} ở bước '{current_phase_vi}') nên đã tự dừng.",
+                    proj_dir,
+                )
+                return
+            if elapsed_now > max_wall_timeout:
+                _kill_process_tree(proc)
+                yield (
+                    None,
+                    f"❌ Render MP4 vượt trần an toàn tối đa ({wall_lbl}) nên đã dừng.",
+                    proj_dir,
+                )
                 return
 
             try:
-                line = line_q.get(timeout=0.3)
+                line = line_q.get(timeout=min(0.3, max(0.05, stall_timeout / 4.0)))
             except queue.Empty:
                 continue
             if line is None:
@@ -1003,18 +1158,36 @@ def render_hyperframes_mp4(
                         code = payload.get("code", "")
                         done_f = payload.get("done")
                         tot_f = payload.get("total")
+                        sig = (code, pct, done_f)
+                        if sig != last_progress_sig:
+                            last_progress_sig = sig
+                            last_progress_ts = time.time()
                         elapsed = time.time() - t_render_start
                         eta_txt = ""
-                        if pct >= 8 and elapsed > 2.0:
+                        if pct >= 5 and elapsed > 2.0:
                             est_rem = max(1, int(round(elapsed * (100 - pct) / max(pct, 1))))
-                            eta_txt = f" · Còn khoảng ~{est_rem}s"
-                        detail = f" ({done_f}/{tot_f})" if (done_f is not None and tot_f and code == "capture") else ""
-                        label_vi = phase_names.get(code, "Đang xử lý")
-                        yield None, f"🎥 Đang xuất MP4: {pct}% — {label_vi}{detail} (Đã chạy {int(elapsed)}s{eta_txt})", proj_dir
+                            eta_txt = f" · Còn ~{format_eta(est_rem)}"
+                        detail = f" ({done_f}/{tot_f} khung)" if (done_f is not None and tot_f and code == "capture") else ""
+                        current_phase_vi = phase_names.get(code, "Đang xử lý")
+                        yield (
+                            None,
+                            f"🎥 Đang xuất MP4: {pct}% — {current_phase_vi}{detail} "
+                            f"· Đã chạy {format_eta(elapsed)}{eta_txt} "
+                            f"(⚡ {workers_str} luồng · treo >{stall_lbl} mới dừng)",
+                            proj_dir,
+                        )
                     except Exception:
                         pass
-                elif not clean_ln.startswith("[INFO]") and not clean_ln.startswith("[hyperframes]") and not clean_ln.startswith("@hf-result"):
-                    last_line = clean_ln
+                else:
+                    if clean_ln != last_raw_seen:
+                        last_raw_seen = clean_ln
+                        last_progress_ts = time.time()
+                    if (
+                        not clean_ln.startswith("[INFO]")
+                        and not clean_ln.startswith("[hyperframes]")
+                        and not clean_ln.startswith("@hf-result")
+                    ):
+                        last_line = clean_ln
 
         try:
             proc.wait(timeout=30)

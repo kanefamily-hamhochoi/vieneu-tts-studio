@@ -3,7 +3,8 @@ FROM node:22-bookworm-slim AS node
 
 FROM python:3.12-slim
 
-# Set WITH_VIDEO=0 to skip the MP4 video renderer (Chromium + HyperFrames, roughly +350 MB).
+# Set WITH_VIDEO=0 on <=1GB RAM cloud plans (e.g. Railway Trial) to skip Chromium/HyperFrames (~350 MB lighter).
+# Keep WITH_VIDEO=1 on >=2GB RAM hosts to enable the full TikTok/YouTube MP4 Video Studio tab.
 ARG WITH_VIDEO=1
 ARG HYPERFRAMES_VERSION=0.9.104
 
@@ -33,6 +34,7 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 ENV HYPERFRAMES_BROWSER_PATH=/usr/bin/chromium \
     HYPERFRAMES_WORKERS=1 \
+    CHROMIUM_FLAGS="--no-sandbox --disable-dev-shm-usage --disable-gpu" \
     DO_NOT_TRACK=1
 RUN if [ "$WITH_VIDEO" = "1" ]; then \
         ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \

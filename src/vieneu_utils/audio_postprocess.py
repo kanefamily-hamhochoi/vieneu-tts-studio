@@ -34,11 +34,28 @@ class ScriptSegment:
     pause_after: float     # Silence duration (seconds) AFTER this segment
 
 
+DEFAULT_LOUDNESS_PRESET = "📱 TikTok / YouTube (-16 LUFS)"
+
 LOUDNESS_PRESETS = {
+    "📱 TikTok / YouTube (-16 LUFS)": (-16.0, -1.5),
+    "🎙️ Podcast / Spotify (-18 LUFS)": (-18.0, -1.5),
+    "🛡️ Giữ gốc (Chống rè -1.5 dBTP)": (None, -1.5),
+}
+
+_LEGACY_LOUDNESS_ALIASES = {
     "📱 TikTok / YouTube (-16 LUFS · Chống rè -1.5 dBTP)": (-16.0, -1.5),
     "🎙️ Podcast / Spotify (-18 LUFS · Chống rè -1.5 dBTP)": (-18.0, -1.5),
     "🛡️ Giữ nguyên gốc (Chỉ chống rè -1.5 dBTP)": (None, -1.5),
 }
+
+
+def resolve_loudness_preset(loudness_mode: str) -> Tuple[Optional[float], float]:
+    """Resolve short or legacy loudness preset label to `(target_lufs, ceiling_db)`."""
+    if loudness_mode in LOUDNESS_PRESETS:
+        return LOUDNESS_PRESETS[loudness_mode]
+    if loudness_mode in _LEGACY_LOUDNESS_ALIASES:
+        return _LEGACY_LOUDNESS_ALIASES[loudness_mode]
+    return (-16.0, -1.5)
 
 # Preset pause profiles: (sentence_s, ellipsis_s, paragraph_s, section_s)
 

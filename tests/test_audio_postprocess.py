@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from vieneu_utils.audio_postprocess import (
+    DEFAULT_LOUDNESS_PRESET,
     apply_pronunciation_overrides,
     assemble_segments_audio,
     build_srt_from_segments,
@@ -9,6 +10,7 @@ from vieneu_utils.audio_postprocess import (
     master_audio_loudness,
     measure_integrated_lufs,
     parse_script_with_smart_pauses,
+    resolve_loudness_preset,
 )
 
 
@@ -89,3 +91,10 @@ def test_pronunciation_overrides_word_boundary():
     assert "tích tóc" in out
     assert "an, yên" in out
     assert clean_subtitle_text(txt) == "Chào TikTok, giữ tâm an yên mỗi ngày."
+
+
+def test_resolve_loudness_preset_short_and_legacy_labels():
+    assert resolve_loudness_preset(DEFAULT_LOUDNESS_PRESET) == (-16.0, -1.5)
+    assert resolve_loudness_preset("📱 TikTok / YouTube (-16 LUFS · Chống rè -1.5 dBTP)") == (-16.0, -1.5)
+    assert resolve_loudness_preset("🛡️ Giữ nguyên gốc (Chỉ chống rè -1.5 dBTP)") == (None, -1.5)
+    assert resolve_loudness_preset("🛡️ Giữ gốc (Chống rè -1.5 dBTP)") == (None, -1.5)
