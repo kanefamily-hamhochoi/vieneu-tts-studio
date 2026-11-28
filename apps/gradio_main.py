@@ -26,13 +26,9 @@ from vieneu_utils.phonemize_text import phonemize_to_chunks, normalize_to_chunks
 from vieneu_utils.phonemize_text import PuncNormalizer as Normalizer
 import gc
 
-# PDF text extraction
-try:
-    import fitz  # PyMuPDF
-    HAS_FITZ = True
-except ImportError:
-    HAS_FITZ = False
-    fitz = None
+# PDF text extraction is imported lazily inside extract_text_from_pdf() to save RAM at startup.
+HAS_FITZ = None
+fitz = None
 
 from apps.ui_utils import (
     TEMP_AUDIO_DIR,
@@ -1761,6 +1757,19 @@ def extract_text_from_pdf(file_path: str) -> str:
             return content if content else "⚠️ File TXT không có nội dung."
         except Exception as e:
             return f"⚠️ Lỗi khi đọc file TXT: {str(e)}"
+    if HAS_FITZ is None:
+        try:
+            import pymupdf as _pymupdf
+            fitz = _pymupdf
+            HAS_FITZ = True
+        except ImportError:
+            try:
+                import fitz as _fitz
+                fitz = _fitz
+                HAS_FITZ = True
+            except ImportError:
+                HAS_FITZ = False
+                fitz = None
     if not HAS_FITZ:
         return "⚠️ PyMuPDF chưa được cài đặt để đọc PDF. Bạn có thể tải file .txt hoặc dán văn bản trực tiếp."
     try:
@@ -1812,7 +1821,12 @@ def append_emotion_tag(text, tag):
         t += " "
     return t + tag + " "
 
-with gr.Blocks(theme=theme, css=css, title="VieNeu-TTS Studio", head=head_html) as demo:
+_GRADIO_MAJOR = int(str(getattr(gr, "__version__", "5")).split(".")[0])
+_BLOCKS_KWARGS = {"title": "VieNeu-TTS Studio"}
+if _GRADIO_MAJOR < 6:
+    _BLOCKS_KWARGS.update({"theme": theme, "css": css, "head": head_html})
+
+with gr.Blocks(**_BLOCKS_KWARGS) as demo:
     # Session ID for cancellation tracking
     session_id_state = gr.State("")
 
@@ -2668,12 +2682,15 @@ def main():
         share = False
 
     print(f"🚀 Starting VieNeu-TTS Studio on http://{server_name}:{server_port}")
-    demo.queue(default_concurrency_limit=2).launch(
-        server_name=server_name,
-        server_port=server_port,
-        share=share,
-        allowed_paths=[SAMPLES_DIR, TEMP_AUDIO_DIR],
-    )
+    launch_kwargs = {
+        "server_name": server_name,
+        "server_port": server_port,
+        "share": share,
+        "allowed_paths": [SAMPLES_DIR, TEMP_AUDIO_DIR],
+    }
+    if _GRADIO_MAJOR >= 6:
+        launch_kwargs.update({"theme": theme, "css": css, "head": head_html})
+    demo.queue(default_concurrency_limit=2).launch(**launch_kwargs)
 
 if __name__ == "__main__":
     main()

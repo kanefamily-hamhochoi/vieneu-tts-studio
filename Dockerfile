@@ -7,6 +7,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HF_HUB_DISABLE_SYMLINKS_WARNING=1 \
     GRADIO_SERVER_NAME=0.0.0.0 \
     GRADIO_ANALYTICS_ENABLED=False \
+    VIENEU_LOW_MEM=1 \
+    OMP_NUM_THREADS=2 \
+    MALLOC_ARENA_MAX=2 \
     PATH="/app/.venv/bin:$PATH"
 
 # System dependencies for audio I/O (soundfile) and media handling

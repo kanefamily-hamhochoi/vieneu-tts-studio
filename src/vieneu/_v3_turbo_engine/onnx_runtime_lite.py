@@ -23,6 +23,7 @@ The public API mirrors ``VieNeuTTSv3Turbo`` (prepare_reference / infer) so
 """
 from __future__ import annotations
 
+import gc
 import json
 import math
 import os
@@ -32,6 +33,16 @@ from pathlib import Path
 from typing import Generator, List, Optional, Tuple, Union
 
 import numpy as np
+
+
+def _release_os_memory() -> None:
+    """Trigger GC and ask glibc (Linux) to return freed pages to the OS."""
+    gc.collect()
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
 
 _V3_REPO = "pnnbao-ump/VieNeu-TTS-v3-Turbo"
 _CODEC_REPO = "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX"
@@ -135,42 +146,83 @@ class OnnxV3LiteEngine:
         self.tokenizer = Tokenizer.from_file(str(vd / "tokenizer.json"))
 
         # ── ONNX sessions ──────────────────────────────────────────────────────
+        low_mem = os.getenv("VIENEU_LOW_MEM", "").strip().lower() in ("1", "true", "yes")
         so = ort.SessionOptions()
-        so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        so.graph_optimization_level = (
+            ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+            if low_mem
+            else ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        )
         so.inter_op_num_threads = 1
         so.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        if low_mem:
+            so.enable_cpu_mem_arena = False
+            so.enable_mem_pattern = False
+            so.add_session_config_entry("session.set_denormal_as_zero", "1")
         if threads and threads > 0:
             intra = int(threads)
+        elif low_mem:
+            intra = min(max((os.cpu_count() or 2) // 2, 1), 2)
         else:
             intra = min(max((os.cpu_count() or 8) // 2, 1), 8)
         so.intra_op_num_threads = intra
         self.ort_intra_op_threads = intra
+        self._so = so
+        self._low_mem = low_mem
         prov = ["CPUExecutionProvider"]
         self.sess_pre = ort.InferenceSession(str(vd / "vieneu_prefill.onnx"), so, providers=prov)
         self.sess_dec = ort.InferenceSession(str(vd / "vieneu_decode_step.onnx"), so, providers=prov)
         self.sess_ac = ort.InferenceSession(str(vd / "vieneu_acoustic_cached.onnx"), so, providers=prov)
-        self.sess_codec_dec = ort.InferenceSession(
-            str(cd / "moss_audio_tokenizer_decode_full.onnx"), so, providers=prov)
+        self._codec_dec_path = str(cd / "moss_audio_tokenizer_decode_full.onnx")
+        self.sess_codec_dec = (
+            None
+            if low_mem
+            else ort.InferenceSession(self._codec_dec_path, so, providers=prov)
+        )
         self._codec_enc_path = str(cd / "moss_audio_tokenizer_encode.onnx")
         self._sess_codec_enc = None  # lazy (only for cloning)
-        # Streaming codec decoder (decode_step) for infer_stream. Bit-exact to the full
-        # decoder when driven with the documented state (cached_positions init = -1).
+        # Streaming codec decoder (decode_step): lazy-loaded on first infer_stream() call
+        # to save ~100MB RAM when only non-streaming synthesis is used.
+        self._codec_dir = cd
         self.sess_codec_step = None
         self._codec_stream_spec = None
-        try:
-            meta = json.loads((cd / "codec_browser_onnx_meta.json").read_text(encoding="utf-8"))
-            self._codec_stream_spec = meta.get("streaming_decode")
-            self.sess_codec_step = ort.InferenceSession(
-                str(cd / "moss_audio_tokenizer_decode_step.onnx"), so, providers=prov)
-            self._codec_step_out_names = [o.name for o in self.sess_codec_step.get_outputs()]
-        except Exception:
-            self.sess_codec_step = None  # streaming decode unavailable → infer_stream falls back
+        self._codec_step_loaded = False
 
         # ── Speaker encoder + denoiser (voice cloning), from repo root ──────────
-        # Loaded lazily on first clone: the denoiser is torch-free, the speaker
-        # encoder's fbank front-end pulls in torchaudio.
+        # Loaded lazily on first clone to keep preset-TTS memory footprint minimal.
         self.speaker_encoder = None
-        self.denoiser = self._load_denoiser()
+        self._denoiser = None
+        self._denoiser_loaded = False
+
+    @property
+    def denoiser(self):
+        if not self._denoiser_loaded:
+            self._denoiser = self._load_denoiser()
+            self._denoiser_loaded = True
+        return self._denoiser
+
+    @denoiser.setter
+    def denoiser(self, value):
+        self._denoiser = value
+        self._denoiser_loaded = True
+
+    def _ensure_codec_step(self):
+        if self._codec_step_loaded:
+            return self.sess_codec_step
+        self._codec_step_loaded = True
+        try:
+            import onnxruntime as ort
+            meta = json.loads((self._codec_dir / "codec_browser_onnx_meta.json").read_text(encoding="utf-8"))
+            self._codec_stream_spec = meta.get("streaming_decode")
+            self.sess_codec_step = ort.InferenceSession(
+                str(self._codec_dir / "moss_audio_tokenizer_decode_step.onnx"),
+                self._so,
+                providers=["CPUExecutionProvider"],
+            )
+            self._codec_step_out_names = [o.name for o in self.sess_codec_step.get_outputs()]
+        except Exception:
+            self.sess_codec_step = None
+        return self.sess_codec_step
 
     # ── artifact helpers ──────────────────────────────────────────────────────
     @staticmethod
@@ -363,6 +415,12 @@ class OnnxV3LiteEngine:
             sr = 44100
         speaker_emb = self._ensure_speaker_encoder().embed(wav, sr) if self.use_speaker_embedding else None
         ref_codes = self._encode_ref_wav(wav, sr) if use_ref_codes else None
+        if self._low_mem:
+            self.speaker_encoder = None
+            self._denoiser = None
+            self._denoiser_loaded = False
+            self._sess_codec_enc = None
+            _release_os_memory()
         return speaker_emb, ref_codes
 
     # ── Public synthesis ───────────────────────────────────────────────────────
@@ -411,7 +469,9 @@ class OnnxV3LiteEngine:
 
         if not frames:
             return np.zeros(0, dtype=np.float32)
-        return self._decode_codes(np.stack(frames))                # (T, n_vq) → wav
+        stacked = np.stack(frames)
+        del pre, past_k, past_v, frames, hist, prompt_embeds
+        return self._decode_codes(stacked)                         # (T, n_vq) → wav
 
     # ── streaming synthesis (native, frame-level) ──────────────────────────────
     def _stream_new_state(self) -> dict:
@@ -455,6 +515,7 @@ class OnnxV3LiteEngine:
         decoder, so streamed audio matches non-streaming quality with no boundary
         clicks. Falls back to a single ``infer`` if the streaming codec is missing.
         """
+        self._ensure_codec_step()
         if self.sess_codec_step is None or self._codec_stream_spec is None:
             yield self.infer(phonemes=phonemes, text=text, ref_codes=ref_codes,
                              speaker_emb=speaker_emb, style=style, use_ref_codes=use_ref_codes,
@@ -541,6 +602,18 @@ class OnnxV3LiteEngine:
     def _decode_codes(self, codes: np.ndarray) -> np.ndarray:
         c = np.asarray(codes, dtype=np.int32)[None]                # (1, T, n_vq) — codec wants int32
         lens = np.array([c.shape[1]], dtype=np.int32)
+        if self._low_mem and self.sess_codec_dec is None:
+            import onnxruntime as ort
+            sess = ort.InferenceSession(
+                self._codec_dec_path, self._so, providers=["CPUExecutionProvider"]
+            )
+            try:
+                out = sess.run(None, {"audio_codes": c, "audio_code_lengths": lens})
+                wav = out[0][0].mean(0).astype(np.float32)
+            finally:
+                del sess
+                _release_os_memory()
+            return wav
         out = self.sess_codec_dec.run(None, {"audio_codes": c, "audio_code_lengths": lens})
         return out[0][0].mean(0).astype(np.float32)
 
@@ -554,7 +627,9 @@ class OnnxV3LiteEngine:
         lens = np.array([stereo.shape[-1]], dtype=np.int32)
         if self._sess_codec_enc is None:
             import onnxruntime as ort
-            self._sess_codec_enc = ort.InferenceSession(self._codec_enc_path, providers=["CPUExecutionProvider"])
+            self._sess_codec_enc = ort.InferenceSession(
+                self._codec_enc_path, self._so, providers=["CPUExecutionProvider"]
+            )
         out = self._sess_codec_enc.run(None, {"waveform": stereo, "input_lengths": lens})
         return np.asarray(out[0][0], dtype=np.int64)               # (T, n_vq)
 
