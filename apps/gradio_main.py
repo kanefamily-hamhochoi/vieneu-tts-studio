@@ -2037,38 +2037,30 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
     session_id_state = gr.State("")
 
     with gr.Column(elem_classes="container"):
-        gr.HTML("""
-<div class="header-box">
-    <h1 class="header-title">
-        <span>🎙️</span>
-        <span class="gradient-text">VieNeu-TTS Studio</span>
-    </h1>
-    <p class="header-subtitle">
-        Chuyển văn bản tiếng Việt thành giọng nói 48kHz (-16 LUFS) · Nhân bản giọng 3–8s · Xuất trọn gói Video MP4 TikTok / YouTube bằng HyperFrames
-    </p>
-    <div class="quick-steps">
-        <span class="step-pill">1️⃣ Chọn giọng hoặc thu âm mẫu</span>
-        <span class="step-pill">2️⃣ Nhập kịch bản &amp; ngắt nghỉ</span>
-        <span class="step-pill">3️⃣ Xuất Audio WAV · Phụ đề SRT · Video MP4</span>
+        gr.HTML(
+            """
+<header class="studio-header" role="banner">
+  <div class="studio-header-left">
+    <h1 class="studio-h1">Studio Tạo Giọng + Dựng Video MP4</h1>
+    <p class="studio-subtitle">Giọng đọc chuẩn -16 LUFS · phụ đề khớp kịch bản gốc · nhạc nền 432Hz · xuất 9:16 hoặc 16:9</p>
+  </div>
+  <div class="studio-header-right">
+    <div id="hf-engine-pill" class="engine-pill is-ready" role="status" aria-live="polite">
+      <span class="engine-dot" aria-hidden="true"></span>
+      <span id="hf-engine-pill-text">HyperFrames sẵn sàng · Node.js · FFmpeg · CLI</span>
     </div>
-    <div class="model-card-content">
-        <div class="model-card-item">
-            <strong>Models:</strong>
-            <a href="https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo" target="_blank" class="model-card-link">VieNeu-v3-Turbo</a>
-            <span>•</span>
-            <a href="https://huggingface.co/pnnbao-ump/VieNeu-TTS-v2" target="_blank" class="model-card-link">VieNeu-TTS-v2</a>
-        </div>
-        <div class="model-card-item">
-            <strong>Mã nguồn:</strong>
-            <a href="https://github.com/pnnbao97/VieNeu-TTS" target="_blank" class="model-card-link">GitHub</a>
-        </div>
-        <div class="model-card-item">
-            <strong>Tác giả</strong>
-            <span class="model-card-link">Kane Family</span>
-        </div>
-    </div>
-</div>
-        """)
+    <button type="button" id="btn-hw-toggle" class="hw-toggle-btn" aria-expanded="false" aria-controls="hw-settings-drawer">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+      <span>Mô hình &amp; phần cứng</span>
+    </button>
+  </div>
+</header>
+            """,
+            elem_id="studio-header-host",
+        )
 
         # --- CONFIGURATION ---
         default_backbone = list(BACKBONE_CONFIGS.keys())[0]
@@ -2091,36 +2083,35 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
 
         default_batch_size = 32 if "v3" in default_backbone.lower() else 4
 
-        # Always-visible live model readiness bar
-        model_status = gr.Markdown(
-            "⏳ **Đang khởi tạo mô hình VieNeu-TTS...** Vui lòng chờ vài giây trong lần tải đầu tiên.",
-            elem_classes=["model-status-bar"],
-        )
-
-        with gr.Accordion("⚙️ Cài đặt mô hình & phần cứng (Tùy chọn)", open=False):
+        with gr.Column(elem_id="hw-settings-drawer", elem_classes=["hw-drawer"]):
+            model_status = gr.Markdown(
+                "Đang khởi tạo mô hình VieNeu-TTS... Vui lòng chờ vài giây trong lần tải đầu tiên.",
+                elem_classes=["model-status-bar"],
+                elem_id="model-status-bar",
+            )
             with gr.Row():
                 backbone_select = gr.Dropdown(
                     list(BACKBONE_CONFIGS.keys()) + ["Custom Model"],
                     value=default_backbone,
-                    label="🦜 Backbone Model"
+                    label="Backbone Model"
                 )
                 codec_select = gr.Dropdown(
                     list(CODEC_CONFIGS.keys()),
                     value=default_codec,
-                    label="🎵 Codec",
+                    label="Codec",
                     interactive=False
                 )
-                device_choice = gr.Radio(get_available_devices(), value="Auto", label="🖥️ Thiết bị")
+                device_choice = gr.Radio(get_available_devices(), value="Auto", label="Thiết bị")
 
             with gr.Row(visible=False) as custom_model_group:
                 custom_backbone_model_id = gr.Textbox(
-                    label="📦 Custom Model ID",
+                    label="Custom Model ID",
                     placeholder="pnnbao-ump/VieNeu-TTS-0.3B-lora-ngoc-huyen",
                     info="Nhập HuggingFace Repo ID hoặc đường dẫn local",
                     scale=2
                 )
                 custom_backbone_hf_token = gr.Textbox(
-                    label="🔑 HF Token (nếu private)",
+                    label="HF Token (nếu private)",
                     placeholder="Để trống nếu repo public",
                     type="password",
                     info="Token để truy cập repo private",
@@ -2129,7 +2120,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                 base_model_choices = [k for k in BACKBONE_CONFIGS.keys() if "turbo" not in k.lower() and k != "Custom Model"]
                 custom_backbone_base_model = gr.Dropdown(
                     base_model_choices,
-                    label="🔗 Base Model (cho LoRA)",
+                    label="Base Model (cho LoRA)",
                     value=base_model_choices[0] if base_model_choices else None,
                     visible=False,
                     info="Model gốc để merge với LoRA (GPU Only)",
@@ -2139,15 +2130,15 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
             with gr.Row():
                 use_lmdeploy_cb = gr.Checkbox(
                     value=True,
-                    label="🚀 Optimize with LMDeploy (NVIDIA GPU)",
+                    label="Optimize with LMDeploy (NVIDIA GPU)",
                     info="Tăng tốc độ suy luận đáng kể trên card đồ họa NVIDIA.",
                     visible="v3" not in default_backbone.lower(),
                 )
-                btn_load = gr.Button("🔄 Áp dụng & Tải lại Model", variant="secondary", scale=1)
+                btn_load = gr.Button("Áp dụng & Tải lại Model", variant="secondary", scale=1)
 
             gr.HTML("""
             <div class="tips-card" style="margin-top: 8px;">
-                <b>💡 Gợi ý chọn cấu hình:</b><br>
+                <b>Gợi ý chọn cấu hình:</b><br>
                 • <b>CPU / Cloud:</b> Dùng <b>VieNeu-TTS-v3-Turbo (int8)</b> — nhẹ, nhanh gấp ~3 lần, chất lượng 48kHz.<br>
                 • <b>GPU NVIDIA:</b> Dùng <b>VieNeu-TTS-v3-Turbo</b> hoặc <b>v2 (GPU)</b> để xử lý song song cực nhanh.
             </div>
@@ -2396,7 +2387,11 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             "Tự động tạo giọng đọc `-16 LUFS`, gắn phụ đề động chính xác theo kịch bản gốc, trộn nhạc nền 432Hz không bản quyền và xuất thẳng ra file **`.mp4`** chuẩn đăng **TikTok / Reels / Shorts (`9:16`)** hoặc **YouTube (`16:9`)**."
                         )
 
-                        vid_hf_status_md = gr.Markdown("⏳ Đang kiểm tra HyperFrames (Node.js · FFmpeg · CLI)...")
+                        vid_hf_status_md = gr.Markdown(
+                            "Đang kiểm tra HyperFrames (Node.js · FFmpeg · CLI)...",
+                            elem_id="vid-hf-status-src",
+                            elem_classes=["sr-only"],
+                        )
 
                         vid_source_mode = gr.Radio(
                             choices=[
