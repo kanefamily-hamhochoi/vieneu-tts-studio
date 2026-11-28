@@ -553,6 +553,336 @@ summary:focus-visible,
     }
 }
 
+/* ---- Tab Video Steps 1-3: Radio Cards, Voice Row, Script Editor (Spec 4.3-4.5) ---- */
+#tab-video {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+#vid-script-steps {
+    gap: 16px !important;
+}
+#vid-source-radio {
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+}
+#vid-source-radio .wrap {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+}
+#vid-source-radio label {
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: 12px !important;
+    min-height: 76px;
+    padding: 14px 16px !important;
+    margin: 0 !important;
+    border-radius: 12px !important;
+    border: 1.5px solid var(--border-strong) !important;
+    background: var(--surface-2) !important;
+    cursor: pointer !important;
+    transition: background 0.15s ease, border-color 0.15s ease !important;
+}
+#vid-source-radio label:hover {
+    border-color: #424D68 !important;
+}
+#vid-source-radio label:has(input:checked),
+#vid-source-radio label.selected {
+    background: var(--accent-soft-bg) !important;
+    border-color: var(--accent) !important;
+}
+#vid-source-radio input[type="radio"] {
+    margin-top: 3px !important;
+    width: 18px !important;
+    height: 18px !important;
+    accent-color: var(--accent) !important;
+    flex-shrink: 0 !important;
+}
+#vid-source-radio .rc-body {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+#vid-source-radio .rc-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.35;
+}
+#vid-source-radio .rc-desc {
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--text-muted);
+    line-height: 1.45;
+}
+#vid-existing-box {
+    margin-top: 14px !important;
+    padding-top: 14px !important;
+    border-top: 1px solid var(--border) !important;
+    gap: 12px !important;
+}
+#btn-use-latest-audio {
+    min-height: 44px !important;
+}
+
+/* Step 2: Voice Row (46px inputs) */
+#vid-voice-row {
+    gap: 14px !important;
+    align-items: flex-end !important;
+}
+#vid-voice-select,
+#vid-style-dd {
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+}
+#vid-voice-select .wrap,
+#vid-style-dd .wrap,
+#vid-voice-select .wrap-inner,
+#vid-style-dd .wrap-inner {
+    min-height: 46px !important;
+    background: var(--surface-2) !important;
+    border-radius: var(--radius-input) !important;
+}
+
+/* Step 3: Script Header Actions & Editor Shell */
+.script-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.script-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: var(--radius-input);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.script-action-btn:hover {
+    background: #22293D;
+    border-color: var(--accent);
+}
+.script-action-btn.is-danger {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+}
+.script-action-btn.is-danger:hover {
+    background: #311C22;
+    border-color: #7F3940;
+}
+
+.script-editor-shell {
+    background: var(--surface-3) !important;
+    border: 1px solid var(--border-strong) !important;
+    border-radius: 12px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    gap: 0 !important;
+}
+.script-editor-shell > div {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+.script-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+.script-toolbar-lbl {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-right: 2px;
+}
+.script-chip-group {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.script-toolbar-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--border-strong);
+    margin: 0 2px;
+}
+.tag-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: var(--radius-chip);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: filter 0.15s ease, border-color 0.15s ease;
+}
+.tag-chip.is-pause {
+    background: var(--tag-pause-bg);
+    border: 1px solid var(--tag-pause-border);
+    color: var(--tag-pause-text);
+}
+.tag-chip.is-pause:hover {
+    border-color: var(--accent);
+    filter: brightness(1.12);
+}
+.tag-chip.is-emotion {
+    background: var(--tag-emotion-bg);
+    border: 1px solid var(--tag-emotion-border);
+    color: var(--tag-emotion-text);
+}
+.tag-chip.is-emotion:hover {
+    border-color: #8A4F6E;
+    filter: brightness(1.12);
+}
+
+#vid-script-input,
+#vid-script-input label,
+#vid-script-input .container {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+#vid-script-input textarea {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 16px 18px !important;
+    font-family: var(--font-sans) !important;
+    font-size: 15px !important;
+    line-height: 1.75 !important;
+    color: var(--text) !important;
+    resize: vertical !important;
+    min-height: 295px !important;
+}
+#vid-script-input textarea:focus,
+#vid-script-input textarea:focus-visible {
+    outline: none !important;
+    background: rgba(109, 74, 255, 0.03) !important;
+}
+.script-editor-shell:focus-within {
+    border-color: var(--accent) !important;
+}
+.script-editor-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    background: rgba(22, 27, 39, 0.65);
+    font-size: 12px;
+    color: var(--text-muted);
+}
+.script-footer-hint code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--accent-text);
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    padding: 1px 5px;
+}
+.script-footer-dur {
+    font-weight: 500;
+    color: var(--text);
+}
+
+/* Accessible Confirmation Modal (for Clear Script & Stop Render) */
+.studio-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(8, 10, 16, 0.76);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+.studio-modal-backdrop[hidden] {
+    display: none !important;
+}
+.studio-modal-dialog {
+    width: 100%;
+    max-width: 400px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-card);
+    padding: 22px 24px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+.studio-modal-title {
+    margin: 0 0 8px 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+}
+.studio-modal-desc {
+    margin: 0 0 18px 0;
+    font-size: 14px;
+    color: var(--text-muted);
+    line-height: 1.55;
+}
+.studio-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+.studio-modal-btn {
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: var(--radius-input);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+}
+.studio-modal-btn.is-danger {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+    font-weight: 600;
+}
+
+@media (max-width: 699px) {
+    #vid-source-radio .wrap {
+        grid-template-columns: 1fr !important;
+    }
+    #vid-voice-row {
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+}
+
 /* ---- Segmented Mode Tabs (Spec Section 4.2) ---- */
 #main-tabs > .tab-wrapper,
 #main-tabs > .tab-nav,
@@ -656,7 +986,7 @@ STUDIO_TAB_NAV_HTML = """
 </div>
 """
 
-STUDIO_TAB_NAV_JS = """
+STUDIO_TAB_NAV_JS = r"""
 <script>
 (() => {
   const TAB_HINTS = {
@@ -700,6 +1030,167 @@ STUDIO_TAB_NAV_JS = """
     });
   };
 
+  // Accessible Confirmation Dialog helper (used for Clear Script & Stop Render)
+  let confirmCallback = null;
+  let lastTriggerEl = null;
+  const ensureConfirmModal = () => {
+    let modal = document.getElementById('studio-confirm-modal');
+    if (modal) return modal;
+    modal = document.createElement('div');
+    modal.id = 'studio-confirm-modal';
+    modal.className = 'studio-modal-backdrop';
+    modal.hidden = true;
+    modal.innerHTML = `
+      <div class="studio-modal-dialog" role="alertdialog" aria-modal="true" aria-labelledby="studio-modal-title" aria-describedby="studio-modal-desc">
+        <h3 id="studio-modal-title" class="studio-modal-title">Xác nhận</h3>
+        <p id="studio-modal-desc" class="studio-modal-desc"></p>
+        <div class="studio-modal-actions">
+          <button type="button" id="studio-modal-cancel" class="studio-modal-btn">Hủy</button>
+          <button type="button" id="studio-modal-ok" class="studio-modal-btn is-danger">Xác nhận</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => {
+      modal.hidden = true;
+      confirmCallback = null;
+      if (lastTriggerEl && typeof lastTriggerEl.focus === 'function') lastTriggerEl.focus();
+    };
+    modal.querySelector('#studio-modal-cancel').addEventListener('click', close);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    modal.querySelector('#studio-modal-ok').addEventListener('click', () => {
+      const fn = confirmCallback;
+      close();
+      if (fn) fn();
+    });
+    return modal;
+  };
+
+  window.__studioConfirm = ({ title, desc, okLabel, triggerEl, onConfirm }) => {
+    const modal = ensureConfirmModal();
+    lastTriggerEl = triggerEl || document.activeElement;
+    confirmCallback = onConfirm;
+    modal.querySelector('#studio-modal-title').textContent = title || 'Xác nhận';
+    modal.querySelector('#studio-modal-desc').textContent = desc || '';
+    const okBtn = modal.querySelector('#studio-modal-ok');
+    okBtn.textContent = okLabel || 'Xác nhận';
+    modal.hidden = false;
+    setTimeout(() => okBtn.focus(), 20);
+  };
+
+  const setGradioTextareaValue = (ta, nextVal, caretPos) => {
+    if (!ta) return;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+    if (setter) setter.call(ta, nextVal);
+    else ta.value = nextVal;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.dispatchEvent(new Event('change', { bubbles: true }));
+    if (typeof caretPos === 'number') {
+      ta.selectionStart = caretPos;
+      ta.selectionEnd = caretPos;
+    }
+    ta.focus();
+    scheduleScriptDurationCalc();
+  };
+
+  const insertTagAtCursor = (tagStr, isSectionBreak) => {
+    const ta = document.querySelector('#vid-script-input textarea');
+    if (!ta) return;
+    const val = ta.value || '';
+    const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : val.length;
+    const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : val.length;
+    const before = val.slice(0, start);
+    const after = val.slice(end);
+    let insert = tagStr;
+    if (isSectionBreak) {
+      const prefix = before.length === 0 ? '' : (before.endsWith('\n') ? '' : '\n');
+      const suffix = after.startsWith('\n') ? '' : '\n';
+      insert = prefix + '---' + suffix;
+    } else if (before.length > 0 && !/\s$/.test(before)) {
+      insert = ' ' + insert;
+    }
+    const nextVal = before + insert + after;
+    setGradioTextareaValue(ta, nextVal, before.length + insert.length);
+  };
+
+  const fmtMinSec = (sec, approx = false) => {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const pfx = approx ? '~' : '';
+    if (s >= 60) {
+      const m = Math.floor(s / 60);
+      const rem = String(s % 60).padStart(2, '0');
+      return `${pfx}${m} phút ${rem}s`;
+    }
+    return `${pfx}${s}s`;
+  };
+
+  let durTimer = null;
+  const updateScriptDurationNow = () => {
+    const ta = document.querySelector('#vid-script-input textarea');
+    const out = document.getElementById('vid-footer-dur');
+    if (!ta || !out) return;
+    const raw = (ta.value || '').trim();
+    if (!raw) {
+      out.textContent = 'Độ dài video ước tính ~0s';
+      return;
+    }
+    const clean = raw.replace(/\[[^\]]*\]/g, ' ');
+    let explicitPause = 0;
+    const pauseMatches = raw.matchAll(/\[nghỉ\s*([\d.]+)\s*s?\]/gi);
+    for (const m of pauseMatches) explicitPause += parseFloat(m[1]) || 0;
+    const ellipsisCount = (clean.match(/\.\.\.|…/g) || []).length;
+    const secBreakCount = (clean.match(/---/g) || []).length;
+    const voiceSec = clean.trim().length / 11.0 + 1.5 * ellipsisCount + 2.5 * secBreakCount + explicitPause;
+    const videoSec = voiceSec + 2.4;
+    out.textContent = `Độ dài video ước tính ${fmtMinSec(videoSec, true)}`;
+  };
+  const scheduleScriptDurationCalc = () => {
+    clearTimeout(durTimer);
+    durTimer = setTimeout(updateScriptDurationNow, 480);
+  };
+
+  const enhanceStepInputs = () => {
+    // 1. Transform Step 1 Radio labels into structured 2-line Radio Cards (preserving real <input type="radio">)
+    const radioWrap = document.getElementById('vid-source-radio');
+    if (radioWrap) {
+      const labels = radioWrap.querySelectorAll('label');
+      labels.forEach((lbl) => {
+        if (lbl.dataset.rcEnhanced === '1') return;
+        const span = lbl.querySelector('span');
+        const input = lbl.querySelector('input[type="radio"]');
+        if (!span || !input) return;
+        const txt = span.textContent || '';
+        const isNew = txt.includes('Tạo mới');
+        span.className = 'rc-body';
+        span.innerHTML = isNew
+          ? '<strong class="rc-title">Tạo giọng đọc mới từ kịch bản</strong><span class="rc-desc">Sinh giọng + phụ đề, rồi dựng luôn video MP4</span>'
+          : '<strong class="rc-title">Dùng file có sẵn</strong><span class="rc-desc">Tải lên Audio (.WAV) + Phụ đề (.SRT)</span>';
+        lbl.dataset.rcEnhanced = '1';
+      });
+    }
+
+    // 2. Wire sr-only <label for="vid-script-ta"> to actual textarea & bind 500ms debounced duration
+    const ta = document.querySelector('#vid-script-input textarea');
+    if (ta && ta.id !== 'vid-script-ta') {
+      ta.id = 'vid-script-ta';
+      ta.addEventListener('input', scheduleScriptDurationCalc);
+      updateScriptDurationNow();
+    }
+
+    // 3. Ensure Step 2 selects/inputs have explicit <label for> pairing
+    ['vid-voice-select', 'vid-style-dd'].forEach((cid) => {
+      const host = document.getElementById(cid);
+      if (!host || host.dataset.lblPaired === '1') return;
+      const inp = host.querySelector('input, select');
+      const lbl = host.querySelector('label');
+      if (inp && lbl) {
+        const inpId = inp.id || (cid + '-input');
+        inp.id = inpId;
+        lbl.setAttribute('for', inpId);
+        host.dataset.lblPaired = '1';
+      }
+    });
+  };
   document.addEventListener('click', (ev) => {
     const hwBtn = ev.target.closest && ev.target.closest('#btn-hw-toggle');
     if (hwBtn) {
@@ -711,6 +1202,38 @@ STUDIO_TAB_NAV_JS = """
       }
       return;
     }
+
+    const chipBtn = ev.target.closest && ev.target.closest('.tag-chip');
+    if (chipBtn) {
+      insertTagAtCursor(chipBtn.dataset.insert || '', chipBtn.dataset.sectionBreak === '1');
+      return;
+    }
+
+    const medBtn = ev.target.closest && ev.target.closest('#ui-btn-sample-med');
+    if (medBtn) {
+      const legacyMed = document.querySelector('#legacy-vid-med button, #legacy-vid-med');
+      if (legacyMed && typeof legacyMed.click === 'function') {
+        legacyMed.click();
+        setTimeout(updateScriptDurationNow, 180);
+      }
+      return;
+    }
+
+    const clrBtn = ev.target.closest && ev.target.closest('#ui-btn-clear-script');
+    if (clrBtn) {
+      window.__studioConfirm({
+        title: 'Xóa kịch bản video?',
+        desc: 'Toàn bộ nội dung kịch bản hiện tại sẽ bị xóa.',
+        okLabel: 'Xóa kịch bản',
+        triggerEl: clrBtn,
+        onConfirm: () => {
+          const ta = document.querySelector('#vid-script-input textarea');
+          setGradioTextareaValue(ta, '', 0);
+        },
+      });
+      return;
+    }
+
     const btn = ev.target.closest && ev.target.closest('.studio-tab-btn');
     if (!btn) return;
     const real = realTabButton(btn.dataset.tab);
@@ -720,6 +1243,11 @@ STUDIO_TAB_NAV_JS = """
 
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
+      const modal = document.getElementById('studio-confirm-modal');
+      if (modal && !modal.hidden) {
+        modal.querySelector('#studio-modal-cancel')?.click();
+        return;
+      }
       const drawer = document.getElementById('hw-settings-drawer');
       const hwBtn = document.getElementById('btn-hw-toggle');
       if (drawer && drawer.classList.contains('is-open')) {
@@ -754,7 +1282,7 @@ STUDIO_TAB_NAV_JS = """
   const schedule = () => {
     if (pending) return;
     pending = true;
-    requestAnimationFrame(() => { pending = false; sync(); syncEnginePill(); });
+    requestAnimationFrame(() => { pending = false; sync(); syncEnginePill(); enhanceStepInputs(); });
   };
   const start = () => {
     new MutationObserver(schedule).observe(document.body, {

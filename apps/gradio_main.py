@@ -2382,76 +2382,150 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
 
                     # ==================== TAB 4: TIKTOK / YOUTUBE MP4 STUDIO (HYPERFRAMES) ====================
                     with gr.Tab("🎬 Tạo Video TikTok / YouTube (.MP4)", id="video_tab", elem_id="tab-video") as video_tab:
-                        gr.Markdown(
-                            "🎬 **Studio Tạo Giọng + Dựng Video MP4 Tự Động (HyperFrames):** "
-                            "Tự động tạo giọng đọc `-16 LUFS`, gắn phụ đề động chính xác theo kịch bản gốc, trộn nhạc nền 432Hz không bản quyền và xuất thẳng ra file **`.mp4`** chuẩn đăng **TikTok / Reels / Shorts (`9:16`)** hoặc **YouTube (`16:9`)**."
-                        )
-
                         vid_hf_status_md = gr.Markdown(
                             "Đang kiểm tra HyperFrames (Node.js · FFmpeg · CLI)...",
                             elem_id="vid-hf-status-src",
                             elem_classes=["sr-only"],
                         )
 
-                        vid_source_mode = gr.Radio(
-                            choices=[
-                                "🎙️ Tạo mới Giọng đọc từ kịch bản + Xuất luôn Video MP4",
-                                "📂 Dùng sẵn file Audio (.WAV) + Phụ đề (.SRT)",
-                            ],
-                            value="🎙️ Tạo mới Giọng đọc từ kịch bản + Xuất luôn Video MP4",
-                            label="Nguồn âm thanh & phụ đề",
-                        )
-
-                        # Mode A: Generate fresh TTS + SRT from script
-                        with gr.Group(visible=True) as vid_script_group:
-                            with gr.Row():
-                                vid_voice_select = gr.Dropdown(
-                                    choices=[],
-                                    value=None,
-                                    label="🎤 Chọn giọng đọc cho Video",
-                                    allow_custom_value=True,
-                                    scale=3,
-                                )
-                                vid_style_dd = gr.Dropdown(
-                                    ["Tự nhiên", "Tin tức", "Kể chuyện"],
-                                    value="Kể chuyện",
-                                    label="🎭 Phong cách đọc",
-                                    scale=1,
-                                )
-                            vid_script_input = gr.Textbox(
-                                label="📝 Kịch bản Video (hỗ trợ '...', '---', [nghỉ 2.5s], [thở dài], [cười])",
-                                lines=6,
-                                value=PROMPT_MEDITATION,
-                                placeholder="Dán kịch bản tiếng Việt để tạo giọng đọc + phụ đề + xuất video MP4...",
+                        # ---- BƯỚC ① NGUỒN ÂM THANH & PHỤ ĐỀ (Spec 4.3) ----
+                        with gr.Column(elem_id="vid-step-1", elem_classes=["studio-card"]):
+                            gr.HTML(
+                                '<div class="studio-section-head">'
+                                '<h2 class="studio-section-title"><span class="step-badge" aria-hidden="true">1</span>'
+                                '<span>Nguồn âm thanh &amp; phụ đề</span></h2>'
+                                '</div>'
                             )
-                            with gr.Row():
-                                btn_vid_pause_1s = gr.Button("⏸️ + [nghỉ 1s]", size="sm", elem_classes=["pause-btn"])
-                                btn_vid_pause_25s = gr.Button("🧘 + [nghỉ 2.5s]", size="sm", elem_classes=["pause-btn"])
-                                btn_vid_pause_sec = gr.Button("🎬 + Ngắt mục (---)", size="sm", elem_classes=["pause-btn"])
-                                btn_vid_sigh = gr.Button("😮‍💨 + [thở dài]", size="sm", elem_classes=["emotion-btn"])
-                                btn_vid_med = gr.Button("🧘 Mẫu thiền", size="sm", elem_classes=["chip-btn"])
-                                btn_vid_clear = gr.Button("🗑️ Xóa", size="sm", elem_classes=["chip-btn"])
-
-                        # Mode B: Use existing WAV + SRT
-                        with gr.Group(visible=False) as vid_existing_group:
-                            btn_use_latest_audio = gr.Button(
-                                "⚡ Lấy tự động file Audio (.WAV) & Phụ đề (.SRT) vừa tạo ở Tab bên kia",
-                                variant="secondary",
-                                size="sm",
+                            vid_source_mode = gr.Radio(
+                                choices=[
+                                    "🎙️ Tạo mới Giọng đọc từ kịch bản + Xuất luôn Video MP4",
+                                    "📂 Dùng sẵn file Audio (.WAV) + Phụ đề (.SRT)",
+                                ],
+                                value="🎙️ Tạo mới Giọng đọc từ kịch bản + Xuất luôn Video MP4",
+                                label="Nguồn âm thanh & phụ đề",
+                                show_label=False,
+                                elem_id="vid-source-radio",
+                                elem_classes=["source-radio-cards"],
                             )
-                            with gr.Row():
-                                vid_existing_wav = gr.Audio(
-                                    label="🔊 File giọng đọc (.WAV)",
-                                    type="filepath",
-                                    scale=2,
+
+                            # Mode B: Use existing WAV + SRT (shown inside Step 1 when selected)
+                            with gr.Column(visible=False, elem_id="vid-existing-box") as vid_existing_group:
+                                btn_use_latest_audio = gr.Button(
+                                    "Lấy tự động file Audio (.WAV) & Phụ đề (.SRT) vừa tạo",
+                                    variant="secondary",
+                                    size="sm",
+                                    elem_id="btn-use-latest-audio",
                                 )
-                                vid_existing_srt = gr.File(
-                                    label="📝 File phụ đề (.SRT)",
-                                    file_types=[".srt"],
-                                    file_count="single",
-                                    type="filepath",
-                                    scale=1,
+                                with gr.Row():
+                                    vid_existing_wav = gr.Audio(
+                                        label="File giọng đọc (.WAV)",
+                                        type="filepath",
+                                        scale=2,
+                                    )
+                                    vid_existing_srt = gr.File(
+                                        label="File phụ đề (.SRT)",
+                                        file_types=[".srt"],
+                                        file_count="single",
+                                        type="filepath",
+                                        scale=1,
+                                    )
+
+                        # Mode A: Steps ② & ③ (hidden automatically when "Dùng file có sẵn" is selected)
+                        with gr.Column(visible=True, elem_id="vid-script-steps") as vid_script_group:
+                            # ---- BƯỚC ② GIỌNG ĐỌC (Spec 4.4) ----
+                            with gr.Column(elem_id="vid-step-2", elem_classes=["studio-card"]):
+                                gr.HTML(
+                                    '<div class="studio-section-head">'
+                                    '<h2 class="studio-section-title"><span class="step-badge" aria-hidden="true">2</span>'
+                                    '<span>Giọng đọc</span></h2>'
+                                    '</div>'
                                 )
+                                with gr.Row(elem_id="vid-voice-row", elem_classes=["vid-voice-row"]):
+                                    vid_voice_select = gr.Dropdown(
+                                        choices=[],
+                                        value=None,
+                                        label="Giọng cho video",
+                                        allow_custom_value=True,
+                                        scale=3,
+                                        elem_id="vid-voice-select",
+                                    )
+                                    vid_style_dd = gr.Dropdown(
+                                        ["Tự nhiên", "Tin tức", "Kể chuyện"],
+                                        value="Kể chuyện",
+                                        label="Phong cách đọc",
+                                        scale=1,
+                                        elem_id="vid-style-dd",
+                                    )
+
+                            # ---- BƯỚC ③ KỊCH BẢN VIDEO (Spec 4.5) ----
+                            with gr.Column(elem_id="vid-step-3", elem_classes=["studio-card"]):
+                                gr.HTML(
+                                    """
+<div class="studio-section-head">
+  <h2 class="studio-section-title">
+    <span class="step-badge" aria-hidden="true">3</span>
+    <span>Kịch bản video</span>
+  </h2>
+  <div class="script-head-actions">
+    <button type="button" id="ui-btn-sample-med" class="script-action-btn">
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span>Mẫu thiền</span>
+    </button>
+    <button type="button" id="ui-btn-clear-script" class="script-action-btn is-danger">
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+      <span>Xóa</span>
+    </button>
+  </div>
+</div>
+                                    """
+                                )
+                                with gr.Column(elem_id="vid-editor-shell", elem_classes=["script-editor-shell"]):
+                                    gr.HTML(
+                                        """
+<div class="script-toolbar" role="toolbar" aria-label="Chèn thẻ">
+  <span class="script-toolbar-lbl">Chèn:</span>
+  <div class="script-chip-group" role="group" aria-label="Thẻ ngắt nghỉ">
+    <button type="button" class="tag-chip is-pause" data-insert="[nghỉ 1s] ">[nghỉ 1s]</button>
+    <button type="button" class="tag-chip is-pause" data-insert="[nghỉ 2.5s] ">[nghỉ 2.5s]</button>
+    <button type="button" class="tag-chip is-pause" data-insert="&#10;---&#10;" data-section-break="1">--- ngắt mục</button>
+  </div>
+  <span class="script-toolbar-sep" aria-hidden="true"></span>
+  <div class="script-chip-group" role="group" aria-label="Thẻ cảm xúc">
+    <button type="button" class="tag-chip is-emotion" data-insert="[thở dài] ">[thở dài]</button>
+    <button type="button" class="tag-chip is-emotion" data-insert="[cười] ">[cười]</button>
+    <button type="button" class="tag-chip is-emotion" data-insert="[hắng giọng] ">[hắng giọng]</button>
+  </div>
+</div>
+<label for="vid-script-ta" class="sr-only">Kịch bản video</label>
+                                        """
+                                    )
+                                    vid_script_input = gr.Textbox(
+                                        label="Kịch bản video",
+                                        show_label=False,
+                                        lines=13,
+                                        value=PROMPT_MEDITATION,
+                                        placeholder="Dán hoặc nhập kịch bản tiếng Việt để tạo giọng đọc + phụ đề + xuất video MP4...",
+                                        elem_id="vid-script-input",
+                                        elem_classes=["vid-script-textbox"],
+                                    )
+                                    gr.HTML(
+                                        """
+<div class="script-editor-footer">
+  <div class="script-footer-hint">
+    Hỗ trợ: <code>...</code> nghỉ nhịp · <code>---</code> chuyển mục · <code>[nghỉ 2.5s]</code> · <code>[thở dài]</code> · <code>[cười]</code> · <code>[hắng giọng]</code>
+  </div>
+  <div id="vid-footer-dur" class="script-footer-dur" aria-live="polite">Độ dài video ước tính ~22s</div>
+</div>
+                                        """
+                                    )
+                                # Keep legacy Gradio button instances mounted (hidden) so existing Python handlers remain intact
+                                with gr.Row(elem_classes=["sr-only"]):
+                                    btn_vid_pause_1s = gr.Button("[nghỉ 1s]", elem_id="legacy-vid-p1")
+                                    btn_vid_pause_25s = gr.Button("[nghỉ 2.5s]", elem_id="legacy-vid-p25")
+                                    btn_vid_pause_sec = gr.Button("---", elem_id="legacy-vid-psec")
+                                    btn_vid_sigh = gr.Button("[thở dài]", elem_id="legacy-vid-sigh")
+                                    btn_vid_med = gr.Button("Mẫu thiền", elem_id="legacy-vid-med")
+                                    btn_vid_clear = gr.Button("Xóa", elem_id="legacy-vid-clear")
 
                         gr.Markdown("#### 🎨 Thiết kế Hình ảnh, Phụ đề & Nhạc nền Video")
                         with gr.Row():
@@ -3149,7 +3223,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
         # --- Tab 4: Video Studio UI Toggles & Chip Wiring ---
         def _on_vid_source_mode_change(mode_val):
             is_new = "Tạo mới" in (mode_val or "")
-            btn_lbl = "🎬 Tạo Giọng Đọc & Xuất Video MP4" if is_new else "🎬 Xuất Video MP4 từ Audio có sẵn"
+            btn_lbl = "Tạo video"
             ready = bool(model_loaded) or not is_new
             return (
                 gr.update(visible=is_new),
