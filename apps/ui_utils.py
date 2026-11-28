@@ -14,17 +14,21 @@ TEMP_AUDIO_DIR = os.path.join(tempfile.gettempdir(), "vieneu_tts_outputs")
 os.makedirs(TEMP_AUDIO_DIR, exist_ok=True)
 
 
-def cleanup_old_temp_files(max_age_seconds: int = 1800) -> None:
-    """Remove generated WAV files older than `max_age_seconds` (default 30 min)."""
+def cleanup_old_temp_files(max_age_seconds: int = 3600) -> None:
+    """Remove generated WAV/SRT/MP4 files and temp video dirs older than `max_age_seconds`."""
     try:
+        import shutil
         now = time.time()
         for name in os.listdir(TEMP_AUDIO_DIR):
             path = os.path.join(TEMP_AUDIO_DIR, name)
-            if os.path.isfile(path) and (now - os.path.getmtime(path)) > max_age_seconds:
-                try:
+            try:
+                age = now - os.path.getmtime(path)
+                if os.path.isfile(path) and age > max_age_seconds:
                     os.remove(path)
-                except OSError:
-                    pass
+                elif os.path.isdir(path) and name.startswith("hf_video_") and age > max_age_seconds * 2:
+                    shutil.rmtree(path, ignore_errors=True)
+            except OSError:
+                pass
     except Exception:
         pass
 

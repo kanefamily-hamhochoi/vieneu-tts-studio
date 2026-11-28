@@ -60,6 +60,15 @@ from vieneu_utils.audio_postprocess import (
     master_audio_loudness,
     parse_script_with_smart_pauses,
 )
+from vieneu_utils.hyperframes_video import (
+    ASPECT_PRESETS,
+    BGM_PRESETS,
+    CAPTION_STYLES,
+    RENDER_QUALITIES,
+    VISUAL_THEMES,
+    launch_hyperframes_preview,
+    render_hyperframes_mp4,
+)
 from apps.ui_constants import (
     theme,
     css,
@@ -1948,12 +1957,12 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
         <span class="gradient-text">VieNeu-TTS Studio</span>
     </h1>
     <p class="header-subtitle">
-        Chuyển văn bản tiếng Việt thành giọng nói tự nhiên 48kHz · Nhân bản giọng tức thì từ 3–8 giây · Tạo hội thoại Podcast đa nhân vật
+        Chuyển văn bản tiếng Việt thành giọng nói 48kHz (-16 LUFS) · Nhân bản giọng 3–8s · Xuất trọn gói Video MP4 TikTok / YouTube bằng HyperFrames
     </p>
     <div class="quick-steps">
-        <span class="step-pill">1️⃣ Chọn giọng đọc hoặc thu âm mẫu</span>
-        <span class="step-pill">2️⃣ Nhập nội dung &amp; thêm cảm xúc</span>
-        <span class="step-pill">3️⃣ Nghe trực tiếp &amp; tải file WAV</span>
+        <span class="step-pill">1️⃣ Chọn giọng hoặc thu âm mẫu</span>
+        <span class="step-pill">2️⃣ Nhập kịch bản &amp; ngắt nghỉ</span>
+        <span class="step-pill">3️⃣ Xuất Audio WAV · Phụ đề SRT · Video MP4</span>
     </div>
     <div class="model-card-content">
         <div class="model-card-item">
@@ -1978,7 +1987,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
         default_backbone = list(BACKBONE_CONFIGS.keys())[0]
         if "v3" in default_backbone.lower():
             default_codec = "VieNeu-Codec"
-            default_temp = 0.8
+            default_temp = 0.7
             default_text = DEFAULT_TEXT_V3
         elif "Turbo" in default_backbone:
             default_codec = "VieNeu-Codec"
@@ -2074,7 +2083,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             )
                             style_dropdown_preset = gr.Dropdown(
                                 ["Tự nhiên", "Tin tức", "Kể chuyện"],
-                                value="Tự nhiên",
+                                value="Kể chuyện",
                                 label="🎭 Phong cách đọc",
                                 info="Áp dụng cho v3 Turbo.",
                                 scale=1,
@@ -2153,7 +2162,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             )
                             style_dropdown = gr.Dropdown(
                                 ["Tự nhiên", "Tin tức", "Kể chuyện"],
-                                value="Tự nhiên",
+                                value="Kể chuyện",
                                 label="🎭 Phong cách đọc",
                                 scale=1,
                             )
@@ -2289,6 +2298,154 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             elem_classes=["primary-action-btn"],
                         )
 
+                    # ==================== TAB 4: TIKTOK / YOUTUBE MP4 STUDIO (HYPERFRAMES) ====================
+                    with gr.Tab("🎬 Tạo Video TikTok / YouTube (.MP4)", id="video_tab") as video_tab:
+                        gr.Markdown(
+                            "🎬 **Studio Tạo Giọng + Dựng Video MP4 Tự Động (HyperFrames):** "
+                            "Tự động tạo giọng đọc `-16 LUFS`, gắn phụ đề động chính xác theo kịch bản gốc, trộn nhạc nền 432Hz không bản quyền và xuất thẳng ra file **`.mp4`** chuẩn đăng **TikTok / Reels / Shorts (`9:16`)** hoặc **YouTube (`16:9`)**."
+                        )
+
+                        vid_source_mode = gr.Radio(
+                            choices=[
+                                "🎙️ Tạo mới Giọng đọc từ kịch bản + Xuất luôn Video MP4",
+                                "📂 Dùng sẵn file Audio (.WAV) + Phụ đề (.SRT)",
+                            ],
+                            value="🎙️ Tạo mới Giọng đọc từ kịch bản + Xuất luôn Video MP4",
+                            label="Nguồn âm thanh & phụ đề",
+                        )
+
+                        # Mode A: Generate fresh TTS + SRT from script
+                        with gr.Group(visible=True) as vid_script_group:
+                            with gr.Row():
+                                vid_voice_select = gr.Dropdown(
+                                    choices=[],
+                                    value=None,
+                                    label="🎤 Chọn giọng đọc cho Video",
+                                    allow_custom_value=True,
+                                    scale=3,
+                                )
+                                vid_style_dd = gr.Dropdown(
+                                    ["Tự nhiên", "Tin tức", "Kể chuyện"],
+                                    value="Kể chuyện",
+                                    label="🎭 Phong cách đọc",
+                                    scale=1,
+                                )
+                            vid_script_input = gr.Textbox(
+                                label="📝 Kịch bản Video (hỗ trợ '...', '---', [nghỉ 2.5s], [thở dài], [cười])",
+                                lines=6,
+                                value=PROMPT_MEDITATION,
+                                placeholder="Dán kịch bản tiếng Việt để tạo giọng đọc + phụ đề + xuất video MP4...",
+                            )
+                            with gr.Row():
+                                btn_vid_pause_1s = gr.Button("⏸️ + [nghỉ 1s]", size="sm", elem_classes=["pause-btn"])
+                                btn_vid_pause_25s = gr.Button("🧘 + [nghỉ 2.5s]", size="sm", elem_classes=["pause-btn"])
+                                btn_vid_pause_sec = gr.Button("🎬 + Ngắt mục (---)", size="sm", elem_classes=["pause-btn"])
+                                btn_vid_sigh = gr.Button("😮‍💨 + [thở dài]", size="sm", elem_classes=["emotion-btn"])
+                                btn_vid_med = gr.Button("🧘 Mẫu thiền", size="sm", elem_classes=["chip-btn"])
+                                btn_vid_clear = gr.Button("🗑️ Xóa", size="sm", elem_classes=["chip-btn"])
+
+                        # Mode B: Use existing WAV + SRT
+                        with gr.Group(visible=False) as vid_existing_group:
+                            btn_use_latest_audio = gr.Button(
+                                "⚡ Lấy tự động file Audio (.WAV) & Phụ đề (.SRT) vừa tạo ở Tab bên kia",
+                                variant="secondary",
+                                size="sm",
+                            )
+                            with gr.Row():
+                                vid_existing_wav = gr.Audio(
+                                    label="🔊 File giọng đọc (.WAV)",
+                                    type="filepath",
+                                    scale=2,
+                                )
+                                vid_existing_srt = gr.File(
+                                    label="📝 File phụ đề (.SRT)",
+                                    file_types=[".srt"],
+                                    file_count="single",
+                                    type="filepath",
+                                    scale=1,
+                                )
+
+                        gr.Markdown("#### 🎨 Thiết kế Hình ảnh, Phụ đề & Nhạc nền Video")
+                        with gr.Row():
+                            vid_aspect_dd = gr.Dropdown(
+                                choices=list(ASPECT_PRESETS.keys()),
+                                value=list(ASPECT_PRESETS.keys())[0],
+                                label="📐 Tỷ lệ khung hình nền tảng",
+                                scale=1,
+                            )
+                            vid_theme_dd = gr.Dropdown(
+                                choices=list(VISUAL_THEMES.keys()),
+                                value=list(VISUAL_THEMES.keys())[0],
+                                label="🎨 Chủ đề cảnh nền chuyển động",
+                                scale=1,
+                            )
+
+                        vid_custom_bg_file = gr.File(
+                            label="🖼️ Tải lên Ảnh (.jpg/.png/.webp) hoặc Video (.mp4) làm nền",
+                            file_types=[".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm"],
+                            file_count="single",
+                            type="filepath",
+                            visible=False,
+                        )
+
+                        with gr.Row():
+                            vid_caption_style_dd = gr.Dropdown(
+                                choices=list(CAPTION_STYLES.keys()),
+                                value=list(CAPTION_STYLES.keys())[0],
+                                label="💬 Kiểu chữ phụ đề động",
+                                scale=1,
+                            )
+                            vid_quality_dd = gr.Dropdown(
+                                choices=list(RENDER_QUALITIES.keys()),
+                                value=list(RENDER_QUALITIES.keys())[1],
+                                label="🎥 Chất lượng xuất MP4",
+                                scale=1,
+                            )
+
+                        with gr.Row():
+                            vid_bgm_dd = gr.Dropdown(
+                                choices=list(BGM_PRESETS.keys()),
+                                value=list(BGM_PRESETS.keys())[0],
+                                label="🎵 Nhạc nền (tự động fade-in & nhỏ dần cuối bài)",
+                                scale=2,
+                            )
+                            vid_bgm_vol = gr.Slider(
+                                minimum=0,
+                                maximum=45,
+                                value=14,
+                                step=1,
+                                label="🔉 Âm lượng nhạc nền (%)",
+                                info="12%–16% là mức êm dịu nhất dưới giọng đọc -16 LUFS.",
+                                scale=1,
+                            )
+
+                        vid_custom_bgm_file = gr.Audio(
+                            label="📂 Chọn file nhạc nền (.mp3 / .wav)",
+                            type="filepath",
+                            visible=False,
+                        )
+
+                        with gr.Row():
+                            vid_badge_input = gr.Textbox(
+                                label="🏷️ Nhãn nhỏ đầu video (tùy chọn)",
+                                value="Tâm Từ · Phút Bình Yên Cuối Ngày",
+                                placeholder="Để trống nếu không muốn hiện nhãn",
+                                scale=1,
+                            )
+                            vid_title_input = gr.Textbox(
+                                label="✨ Tiêu đề hiển thị trên video (tùy chọn)",
+                                value="Buông Bỏ Gánh Nặng · Ngủ Thật An Lành",
+                                placeholder="Để trống nếu chỉ muốn hiện phụ đề",
+                                scale=2,
+                            )
+
+                        btn_generate_video = gr.Button(
+                            "🎬 Tạo Giọng Đọc & Xuất Video MP4",
+                            variant="primary",
+                            interactive=False,
+                            elem_classes=["primary-action-btn"],
+                        )
+
                 generation_mode = gr.Radio(
                     ["Standard (Một lần)"],
                     value="Standard (Một lần)",
@@ -2299,7 +2456,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                 with gr.Row():
                     pause_profile_dd = gr.Dropdown(
                         choices=list(PAUSE_PROFILES.keys()),
-                        value="Tự nhiên (Mặc định)",
+                        value="Thiền / Hít thở chậm",
                         label="⏱️ Nhịp ngắt nghỉ (dấu '...' · xuống dòng · '---')",
                         info="Tự động ngắt nhịp ở dấu '...', xuống đoạn, '---' và thẻ [nghỉ 2.5s].",
                         scale=1,
@@ -2317,25 +2474,26 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                     gr.Markdown("**⏱️ Chỉnh chi tiết thời gian nghỉ (giây):** *(tự động cập nhật khi đổi Nhịp ngắt nghỉ phía trên)*")
                     with gr.Row():
                         pause_sentence_slider = gr.Slider(
-                            minimum=0.10, maximum=1.50, value=0.28, step=0.05,
+                            minimum=0.10, maximum=1.50, value=0.65, step=0.05,
                             label="Nghỉ hết câu (.!?)",
                         )
                         pause_ellipsis_slider = gr.Slider(
-                            minimum=0.20, maximum=3.50, value=0.85, step=0.05,
+                            minimum=0.20, maximum=3.50, value=1.80, step=0.05,
                             label="Nghỉ dấu lửng (... / …)",
                         )
                     with gr.Row():
                         pause_paragraph_slider = gr.Slider(
-                            minimum=0.20, maximum=3.50, value=0.65, step=0.05,
+                            minimum=0.20, maximum=3.50, value=1.50, step=0.05,
                             label="Nghỉ xuống dòng (Đoạn mới)",
                         )
                         pause_section_slider = gr.Slider(
-                            minimum=0.50, maximum=5.00, value=1.60, step=0.10,
+                            minimum=0.50, maximum=5.00, value=2.80, step=0.10,
                             label="Nghỉ chuyển mục (---)",
                         )
                     pronunciation_rules_box = gr.Textbox(
                         label="📖 Từ điển phát âm tùy chỉnh (chỉ áp dụng khi đọc, phụ đề .SRT vẫn giữ chữ gốc)",
                         lines=2,
+                        value="Ajahn Brahm = A gian Bờ ram",
                         placeholder="Mỗi dòng 1 quy tắc, ví dụ:\nTikTok = tích tóc\nan yên = an. yên",
                     )
                     with gr.Row():
@@ -2365,22 +2523,28 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                             info="Mặc định 256 ký tự/đoạn để tránh ngắt nghỉ bất thường."
                         )
 
-                # State to track current mode & latest SRT file
+                # State to track current mode, latest SRT file & latest HyperFrames project dir
                 current_mode_state = gr.State("preset_mode")
                 srt_file_state = gr.State(None)
+                hf_proj_dir_state = gr.State(None)
 
             # --- OUTPUT COLUMN (Scale 2) ---
             with gr.Column(scale=2, elem_classes=["output-panel"]):
-                gr.Markdown("### 🔊 Kết quả xuất bản (Audio & Phụ đề)")
+                gr.Markdown("### 🎬 Kết quả xuất bản (Video · Audio · Phụ đề)")
+                video_output = gr.Video(
+                    label="🎥 Xem trước Video MP4 (TikTok / YouTube)",
+                    visible=False,
+                    autoplay=True,
+                )
                 audio_output = gr.Audio(
-                    label="Trình phát Audio chuẩn hóa (48kHz)",
+                    label="🔊 Trình phát Audio chuẩn hóa (48kHz · -16 LUFS)",
                     type="filepath",
                     autoplay=True
                 )
                 status_output = gr.Textbox(
-                    label="📊 Trạng thái & Thông số âm lượng (LUFS / dBFS)",
+                    label="📊 Trạng thái & Tiến độ xử lý",
                     elem_classes="status-box",
-                    value="✨ Sẵn sàng. Chọn giọng, nhập văn bản và nhấn Tạo giọng nói!",
+                    value="✨ Sẵn sàng. Chọn giọng, nhập văn bản và nhấn Tạo giọng nói hoặc Xuất Video MP4!",
                     lines=2,
                     max_lines=6,
                     interactive=False,
@@ -2394,6 +2558,13 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                     visible=True,
                 )
                 with gr.Row():
+                    download_mp4_btn = gr.DownloadButton(
+                        "🎬 Tải Video (.MP4)",
+                        variant="primary",
+                        visible=False,
+                        elem_classes="download-btn",
+                        scale=2,
+                    )
                     download_btn = gr.DownloadButton(
                         "📥 Tải Audio (.WAV)",
                         variant="primary",
@@ -2402,13 +2573,21 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                         scale=2,
                     )
                     download_srt_btn = gr.DownloadButton(
-                        "📝 Tải Phụ đề gốc (.SRT)",
+                        "📝 Tải Phụ đề (.SRT)",
                         variant="secondary",
                         visible=False,
                         elem_classes="download-btn",
                         scale=2,
                     )
                     btn_stop = gr.Button("⏹️ Dừng", variant="stop", scale=1, interactive=False)
+
+                btn_open_hf_editor = gr.Button(
+                    "🖥️ Mở chỉnh sửa chi tiết trong HyperFrames Timeline Editor",
+                    variant="secondary",
+                    size="sm",
+                    visible=False,
+                )
+                hf_editor_link_md = gr.Markdown(visible=False)
 
                 gr.HTML("""
                 <div class="tips-card">
@@ -2431,6 +2610,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
         tab_custom.select(lambda: "custom_mode", outputs=current_mode_state)
         tab_preset.select(lambda: "preset_mode", outputs=current_mode_state)
         conv_tab.select(lambda: "conv_mode", outputs=current_mode_state)
+        video_tab.select(lambda: "video_mode", outputs=current_mode_state)
         
         custom_audio.change(validate_audio_duration, inputs=[custom_audio], outputs=[cloning_warning_msg])
         
@@ -2633,7 +2813,7 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
             if is_v3:
                 codec_update = gr.update(value="VieNeu-Codec", interactive=False)
                 text_update = gr.update(value=DEFAULT_TEXT_V3)
-                temp_update = gr.update(value=0.8)
+                temp_update = gr.update(value=0.7)
             elif "Turbo" in choice:
                 codec_update = gr.update(value="VieNeu-Codec", interactive=False)
                 text_update = gr.update(value=DEFAULT_TEXT_TURBO)
@@ -2784,12 +2964,12 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
             outputs=temperature_slider
         )
         tab_custom.select(
-            fn=lambda bb: gr.update(value=0.8 if "v3" in (bb or "").lower() else default_temp),
+            fn=lambda bb: gr.update(value=0.7 if "v3" in (bb or "").lower() else default_temp),
             inputs=backbone_select,
             outputs=temperature_slider
         )
         tab_preset.select(
-            fn=lambda bb: gr.update(value=0.8 if "v3" in (bb or "").lower() else default_temp),
+            fn=lambda bb: gr.update(value=0.7 if "v3" in (bb or "").lower() else default_temp),
             inputs=backbone_select,
             outputs=temperature_slider
         )
@@ -2842,21 +3022,262 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
             queue=False,
         )
 
+        def _sync_video_tab_ready():
+            """Sync Tab 4 voice dropdown & button readiness whenever model loads or voices update."""
+            global model_loaded, tts, PRESET_VOICES_CACHE
+            default_v = getattr(tts, "_default_voice", None) if tts is not None else None
+            if not default_v and PRESET_VOICES_CACHE:
+                first = PRESET_VOICES_CACHE[0]
+                default_v = first[1] if isinstance(first, tuple) else first
+            # Enable button if either model is loaded OR user switched to existing-WAV mode
+            return (
+                gr.update(choices=PRESET_VOICES_CACHE, value=default_v, interactive=True) if PRESET_VOICES_CACHE else gr.update(),
+                gr.update(interactive=True),
+            )
+
+        # --- Tab 4: Video Studio UI Toggles & Chip Wiring ---
+        def _on_vid_source_mode_change(mode_val):
+            is_new = "Tạo mới" in (mode_val or "")
+            btn_lbl = "🎬 Tạo Giọng Đọc & Xuất Video MP4" if is_new else "🎬 Xuất Video MP4 từ Audio có sẵn"
+            return gr.update(visible=is_new), gr.update(visible=not is_new), gr.update(value=btn_lbl, interactive=True)
+
+        vid_source_mode.change(
+            fn=_on_vid_source_mode_change,
+            inputs=[vid_source_mode],
+            outputs=[vid_script_group, vid_existing_group, btn_generate_video],
+        )
+
+        vid_theme_dd.change(
+            fn=lambda th: gr.update(visible=(VISUAL_THEMES.get(th) == "custom_media")),
+            inputs=[vid_theme_dd],
+            outputs=[vid_custom_bg_file],
+        )
+
+        vid_bgm_dd.change(
+            fn=lambda bm: gr.update(visible=(BGM_PRESETS.get(bm) == "custom_bgm")),
+            inputs=[vid_bgm_dd],
+            outputs=[vid_custom_bgm_file],
+        )
+
+        btn_vid_pause_1s.click(fn=lambda t: append_emotion_tag(t, "[nghỉ 1s]"), inputs=[vid_script_input], outputs=[vid_script_input])
+        btn_vid_pause_25s.click(fn=lambda t: append_emotion_tag(t, "[nghỉ 2.5s]"), inputs=[vid_script_input], outputs=[vid_script_input])
+        btn_vid_pause_sec.click(fn=append_section_break, inputs=[vid_script_input], outputs=[vid_script_input])
+        btn_vid_sigh.click(fn=lambda t: append_emotion_tag(t, "[thở dài]"), inputs=[vid_script_input], outputs=[vid_script_input])
+        btn_vid_med.click(fn=lambda: PROMPT_MEDITATION, outputs=[vid_script_input])
+        btn_vid_clear.click(fn=lambda: "", outputs=[vid_script_input])
+
+        def _copy_latest_audio_to_video_tab(latest_wav, latest_srt):
+            return gr.update(value=latest_wav), gr.update(value=latest_srt)
+
+        btn_use_latest_audio.click(
+            fn=_copy_latest_audio_to_video_tab,
+            inputs=[audio_output, srt_file_state],
+            outputs=[vid_existing_wav, vid_existing_srt],
+        )
+
+        def generate_full_video_pipeline(
+            source_mode,
+            script_text,
+            voice_choice,
+            style_choice,
+            existing_wav,
+            existing_srt,
+            aspect_label,
+            theme_label,
+            custom_bg_file,
+            caption_style_label,
+            quality_label,
+            bgm_label,
+            bgm_vol_pct,
+            custom_bgm_file,
+            badge_text,
+            title_text,
+            use_batch_val,
+            max_bs_val,
+            temp_val,
+            max_chars_val,
+            p_sent,
+            p_ell,
+            p_para,
+            p_sec,
+            loudness_mode_val,
+            pronun_rules_val,
+        ):
+            """1-click end-to-end pipeline: (Optional VieNeu-TTS + SRT) -> HyperFrames HTML/GSAP -> MP4."""
+            _STOP_EVENT.clear()
+            wav_to_use = None
+            srt_to_use = None
+
+            if "Tạo mới" in (source_mode or ""):
+                # Step A: Synthesize voiceover WAV (-16 LUFS) + exact SRT
+                for a_path, st_txt, est_txt, s_path in synthesize_speech_with_estimate(
+                    script_text,
+                    voice_choice,
+                    None,
+                    "",
+                    "preset_mode",
+                    "Standard (Một lần)",
+                    use_batch_val,
+                    max_bs_val,
+                    temp_val,
+                    max_chars_val,
+                    style_choice,
+                    True,
+                    None,
+                    p_sent,
+                    p_ell,
+                    p_para,
+                    p_sec,
+                    loudness_mode_val,
+                    pronun_rules_val,
+                ):
+                    if _STOP_EVENT.is_set():
+                        yield gr.update(visible=False), None, "⏹️ Đã dừng quá trình tạo video.", "", None, None
+                        return
+                    wav_to_use = a_path
+                    srt_to_use = s_path
+                    yield gr.update(visible=False), a_path, f"[Bước 1/2 · Tạo giọng đọc] {st_txt}", est_txt, s_path, None
+
+                if not wav_to_use or not os.path.exists(wav_to_use):
+                    return
+            else:
+                if not existing_wav or not os.path.exists(existing_wav):
+                    yield gr.update(visible=False), None, "⚠️ Vui lòng chọn file Audio (.WAV) hoặc bấm 'Lấy tự động file vừa tạo'!", "", None, None
+                    return
+                wav_to_use = existing_wav
+                srt_to_use = existing_srt if (existing_srt and os.path.exists(existing_srt)) else None
+
+            # Step B: Build HyperFrames project & render MP4
+            for mp4_path, hf_status, proj_dir in render_hyperframes_mp4(
+                voice_wav_path=wav_to_use,
+                srt_path=srt_to_use,
+                aspect_label=aspect_label,
+                theme_label=theme_label,
+                caption_style_label=caption_style_label,
+                bgm_label=bgm_label,
+                bgm_volume_pct=bgm_vol_pct,
+                custom_bgm_path=custom_bgm_file,
+                custom_bg_media_path=custom_bg_file,
+                title_text=title_text,
+                subtitle_badge=badge_text,
+                quality_label=quality_label,
+                output_dir=TEMP_AUDIO_DIR,
+                stop_check=_STOP_EVENT.is_set,
+            ):
+                if mp4_path and os.path.exists(mp4_path):
+                    yield gr.update(value=mp4_path, visible=True), wav_to_use, hf_status, "", srt_to_use, proj_dir
+                else:
+                    yield gr.update(visible=False), wav_to_use, f"[Bước 2/2 · Dựng Video] {hf_status}", "", srt_to_use, proj_dir
+
+        def _prepare_video_ui():
+            return (
+                gr.update(visible=False),
+                gr.update(visible=False),
+                gr.update(visible=False),
+                gr.update(visible=False),
+                gr.update(visible=False),
+                gr.update(interactive=True),
+            )
+
+        def _finish_video_ui(mp4_val, wav_val, srt_val, proj_dir_val):
+            # In Gradio 5/6, gr.Video value can be a filepath str or dict
+            mp4_p = mp4_val.get("path") if isinstance(mp4_val, dict) else mp4_val
+            has_mp4 = bool(mp4_p and os.path.exists(mp4_p))
+            has_wav = bool(wav_val and os.path.exists(wav_val))
+            has_srt = bool(srt_val and os.path.exists(srt_val))
+            has_proj = bool(proj_dir_val and os.path.isdir(proj_dir_val))
+            return (
+                gr.update(value=mp4_p, visible=has_mp4) if has_mp4 else gr.update(visible=False),
+                gr.update(value=wav_val, visible=has_wav) if has_wav else gr.update(visible=False),
+                gr.update(value=srt_val, visible=has_srt) if has_srt else gr.update(visible=False),
+                gr.update(visible=has_proj),
+                gr.update(interactive=False),
+            )
+
+        vid_start_ev = btn_generate_video.click(
+            fn=_prepare_video_ui,
+            outputs=[download_mp4_btn, download_btn, download_srt_btn, btn_open_hf_editor, hf_editor_link_md, btn_stop],
+            queue=False,
+        )
+        vid_gen_event = vid_start_ev.then(
+            fn=generate_full_video_pipeline,
+            inputs=[
+                vid_source_mode,
+                vid_script_input,
+                vid_voice_select,
+                vid_style_dd,
+                vid_existing_wav,
+                vid_existing_srt,
+                vid_aspect_dd,
+                vid_theme_dd,
+                vid_custom_bg_file,
+                vid_caption_style_dd,
+                vid_quality_dd,
+                vid_bgm_dd,
+                vid_bgm_vol,
+                vid_custom_bgm_file,
+                vid_badge_input,
+                vid_title_input,
+                use_batch,
+                max_batch_size_run,
+                temperature_slider,
+                max_chars_chunk_slider,
+                pause_sentence_slider,
+                pause_ellipsis_slider,
+                pause_paragraph_slider,
+                pause_section_slider,
+                loudness_preset_dd,
+                pronunciation_rules_box,
+            ],
+            outputs=[video_output, audio_output, status_output, estimate_output, srt_file_state, hf_proj_dir_state],
+            concurrency_limit=1,
+        )
+        vid_gen_event.then(
+            fn=_finish_video_ui,
+            inputs=[video_output, audio_output, srt_file_state, hf_proj_dir_state],
+            outputs=[download_mp4_btn, download_btn, download_srt_btn, btn_open_hf_editor, btn_stop],
+            queue=False,
+        )
+
+        def _on_open_hf_editor(proj_dir):
+            ok, res = launch_hyperframes_preview(proj_dir, port=3002)
+            if ok:
+                return gr.update(
+                    value=f"🟢 **Đã mở trình dựng HyperFrames Timeline!** Nhấn vào đây để chỉnh sửa trực quan: [{res}]({res})",
+                    visible=True,
+                )
+            return gr.update(value=res, visible=True)
+
+        btn_open_hf_editor.click(
+            fn=_on_open_hf_editor,
+            inputs=[hf_proj_dir_state],
+            outputs=[hf_editor_link_md],
+        )
+
         # --- Stop Button ---
         def request_stop():
             print("🛑 STOP REQUESTED via button click.")
             _STOP_EVENT.set()
-            return None, "⏹️ Đã dừng tạo giọng nói.", "", gr.update(interactive=False), gr.update(visible=False), gr.update(visible=False)
+            return (
+                gr.update(visible=False),
+                None,
+                "⏹️ Đã dừng xử lý.",
+                "",
+                gr.update(interactive=False),
+                gr.update(visible=False),
+                gr.update(visible=False),
+                gr.update(visible=False),
+            )
 
         btn_stop.click(
             fn=request_stop,
-            outputs=[audio_output, status_output, estimate_output, btn_stop, download_btn, download_srt_btn],
-            cancels=[gen_event_clone, gen_event_preset, conv_gen_event],
+            outputs=[video_output, audio_output, status_output, estimate_output, btn_stop, download_mp4_btn, download_btn, download_srt_btn],
+            cancels=[gen_event_clone, gen_event_preset, conv_gen_event, vid_gen_event],
             queue=False,
         )
 
         # Auto-load or restore state on startup
-        demo.load(
+        init_load_ev = demo.load(
             fn=load_model,
             inputs=[backbone_select, codec_select, device_choice, use_lmdeploy_cb,
                     custom_backbone_model_id, custom_backbone_base_model, custom_backbone_hf_token],
@@ -2866,6 +3287,9 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                      *speaker_voice_dds],
             concurrency_limit=1,
         )
+        init_load_ev.then(fn=_sync_video_tab_ready, outputs=[vid_voice_select, btn_generate_video], queue=False)
+        btn_load.click(fn=_sync_video_tab_ready, outputs=[vid_voice_select, btn_generate_video], queue=False)
+        btn_save_cloned_voice.click(fn=_sync_video_tab_ready, outputs=[vid_voice_select, btn_generate_video], queue=False)
 
 def main():
     # Support Railway ($PORT) and Docker ($GRADIO_SERVER_PORT / $GRADIO_SERVER_NAME)
