@@ -2872,20 +2872,68 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                 )
                 hf_editor_link_md = gr.Markdown(visible=False, elem_id="hf-editor-link-md")
 
-                gr.Markdown("### Kết quả xuất bản (Video · Audio · Phụ đề)")
-                video_output = gr.Video(
-                    label="Xem trước Video MP4 (TikTok / YouTube)",
-                    visible=False,
-                    autoplay=True,
-                    elem_id="video-output-player",
-                )
-                audio_output = gr.Audio(
-                    label="Trình phát Audio chuẩn hóa (48kHz · -16 LUFS)",
-                    type="filepath",
-                    autoplay=True,
-                    elem_id="audio-output-player",
-                )
-                # Hidden data sources feeding the unified 4-state Progress Card above
+                # ---- 4.8 KẾT QUẢ XUẤT BẢN (Player + 3 Slot tải xuống) ----
+                with gr.Column(elem_id="studio-results-card", elem_classes=["studio-card", "results-card"]):
+                    gr.HTML(
+                        """
+<div class="studio-section-head results-head">
+  <h2 class="studio-section-title">Kết quả xuất bản</h2>
+  <span class="results-spec-meta">48kHz · -16 LUFS</span>
+</div>
+                        """
+                    )
+                    video_output = gr.Video(
+                        label="Xem trước Video MP4",
+                        visible=False,
+                        autoplay=True,
+                        elem_id="video-output-player",
+                    )
+                    gr.HTML(
+                        """
+<div id="audio-empty-placeholder" class="audio-empty-box" aria-label="Trình phát âm thanh đang chờ kết quả">
+  <button type="button" class="audio-play-btn" disabled aria-label="Phát âm thanh">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+  </button>
+  <div class="audio-empty-track-col">
+    <div class="audio-empty-rail" aria-hidden="true"></div>
+    <div class="audio-empty-meta">
+      <span class="audio-empty-time">0:00</span>
+      <span class="audio-empty-hint">Audio sẵn sàng sau khi xử lý xong</span>
+      <span class="audio-empty-time">0:00</span>
+    </div>
+  </div>
+</div>
+                        """,
+                        elem_id="audio-empty-host",
+                    )
+                    audio_output = gr.Audio(
+                        label="Trình phát Audio chuẩn hóa (48kHz · -16 LUFS)",
+                        show_label=False,
+                        type="filepath",
+                        autoplay=True,
+                        elem_id="audio-output-player",
+                    )
+                    gr.HTML(
+                        """
+<div class="dl-slots-grid" role="group" aria-label="Tải xuống tệp xuất bản">
+  <button type="button" id="ui-dl-mp4" class="dl-slot" disabled>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="18" rx="3"></rect><polygon points="10 8.5 16 12 10 15.5 10 8.5"></polygon></svg>
+    <span class="dl-slot-title">Video .MP4</span>
+  </button>
+  <button type="button" id="ui-dl-wav" class="dl-slot" disabled>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+    <span class="dl-slot-title">Audio .WAV</span>
+  </button>
+  <button type="button" id="ui-dl-srt" class="dl-slot" disabled>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+    <span class="dl-slot-title">Phụ đề .SRT</span>
+  </button>
+</div>
+                        """,
+                        elem_id="dl-slots-host",
+                    )
+
+                # Hidden data sources feeding the unified Progress & Results cards above
                 with gr.Column(elem_classes=["sr-only"]):
                     status_output = gr.Textbox(
                         label="Trạng thái & Tiến độ xử lý",
@@ -2904,15 +2952,12 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                         visible=True,
                     )
                     btn_stop = gr.Button("Dừng", variant="stop", interactive=False, elem_id="btn-stop-real")
-
-                with gr.Row():
                     download_mp4_btn = gr.DownloadButton(
                         "Video .MP4",
                         variant="primary",
                         visible=False,
                         elem_classes="download-btn",
                         elem_id="dl-mp4-real",
-                        scale=1,
                     )
                     download_btn = gr.DownloadButton(
                         "Audio .WAV",
@@ -2920,7 +2965,6 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                         visible=False,
                         elem_classes="download-btn",
                         elem_id="dl-wav-real",
-                        scale=1,
                     )
                     download_srt_btn = gr.DownloadButton(
                         "Phụ đề .SRT",
@@ -2928,7 +2972,6 @@ with gr.Blocks(**_BLOCKS_KWARGS) as demo:
                         visible=False,
                         elem_classes="download-btn",
                         elem_id="dl-srt-real",
-                        scale=1,
                     )
 
                 gr.HTML("""

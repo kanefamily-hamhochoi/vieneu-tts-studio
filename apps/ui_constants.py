@@ -1269,6 +1269,142 @@ summary:focus-visible,
     }
 }
 
+/* ---- 4.8 Publish Results Card: Audio Player & 3 Download Slots ---- */
+.results-card {
+    gap: 14px !important;
+}
+.results-card > div {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+.results-head {
+    margin-bottom: 2px !important;
+}
+.results-spec-meta {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+.audio-empty-box {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: var(--radius-input);
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border) !important;
+}
+.audio-empty-box[hidden] {
+    display: none !important;
+}
+.audio-play-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    background: #232A3C;
+    color: var(--text-subtle);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: not-allowed;
+}
+.audio-empty-track-col {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.audio-empty-rail {
+    width: 100%;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--border-strong);
+}
+.audio-empty-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-subtle);
+}
+.audio-empty-time {
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+.audio-empty-hint {
+    text-align: center;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+
+#audio-output-player:not(.has-loaded-audio) {
+    display: none !important;
+}
+#audio-output-player.has-loaded-audio {
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border-strong) !important;
+    border-radius: var(--radius-input) !important;
+    padding: 10px 12px !important;
+}
+#video-output-player {
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border-strong) !important;
+    border-radius: var(--radius-input) !important;
+    overflow: hidden !important;
+}
+
+.dl-slots-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+.dl-slot {
+    min-height: 48px;
+    padding: 10px 10px;
+    border-radius: var(--radius-input);
+    border: 1.5px dashed var(--border-strong);
+    background: rgba(26, 32, 48, 0.35);
+    color: var(--text-subtle);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: not-allowed;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    text-align: center;
+}
+.dl-slot svg {
+    flex-shrink: 0;
+}
+.dl-slot.is-ready:not(:disabled) {
+    border-style: solid;
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+    cursor: pointer;
+}
+.dl-slot.is-ready:not(:disabled):hover {
+    border-color: var(--accent);
+    background: var(--accent-soft-bg);
+    color: #FFFFFF;
+}
+@media (max-width: 440px) {
+    .dl-slots-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* ---- Segmented Mode Tabs (Spec Section 4.2) ---- */
 #main-tabs > .tab-wrapper,
 #main-tabs > .tab-nav,
@@ -1585,6 +1721,23 @@ STUDIO_TAB_NAV_JS = r"""
         const nextOpen = !drawer.classList.contains('is-open');
         drawer.classList.toggle('is-open', nextOpen);
         hwBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      }
+      return;
+    }
+
+    const dlSlotBtn = ev.target.closest && ev.target.closest('.dl-slot');
+    if (dlSlotBtn && !dlSlotBtn.disabled) {
+      const map = {
+        'ui-dl-mp4': 'dl-mp4-real',
+        'ui-dl-wav': 'dl-wav-real',
+        'ui-dl-srt': 'dl-srt-real',
+      };
+      const realHost = document.getElementById(map[dlSlotBtn.id] || '');
+      if (realHost) {
+        const anchor = realHost.querySelector('a[href]');
+        const innerBtn = realHost.tagName === 'A' || realHost.tagName === 'BUTTON' ? realHost : realHost.querySelector('button');
+        if (anchor) anchor.click();
+        else if (innerBtn) innerBtn.click();
       }
       return;
     }
@@ -1980,17 +2133,51 @@ STUDIO_TAB_NAV_JS = r"""
     }
   };
 
+  const syncResultsCard = () => {
+    // 1. Toggle empty audio placeholder vs active Gradio audio player
+    const audioPlayer = document.getElementById('audio-output-player');
+    const emptyBox = document.getElementById('audio-empty-placeholder');
+    if (audioPlayer && emptyBox) {
+      const hasWaveform = !!(
+        audioPlayer.querySelector('audio[src]') ||
+        audioPlayer.querySelector('canvas') ||
+        audioPlayer.querySelector('[data-testid="waveform-Audio"]') ||
+        audioPlayer.querySelector('.controls')
+      );
+      audioPlayer.classList.toggle('has-loaded-audio', hasWaveform);
+      emptyBox.hidden = hasWaveform;
+    }
+
+    // 2. Sync 3 download slots with real Gradio DownloadButtons
+    const slotPairs = [
+      ['ui-dl-mp4', 'dl-mp4-real'],
+      ['ui-dl-wav', 'dl-wav-real'],
+      ['ui-dl-srt', 'dl-srt-real'],
+    ];
+    for (const [uiId, realId] of slotPairs) {
+      const uiBtn = document.getElementById(uiId);
+      const realEl = document.getElementById(realId);
+      if (!uiBtn || !realEl) continue;
+      const isVisible = !realEl.classList.contains('hide') && !realEl.classList.contains('hidden') && getComputedStyle(realEl).display !== 'none';
+      const anchor = realEl.querySelector('a[href]');
+      const hasHref = !!(anchor && anchor.getAttribute('href'));
+      const ready = isVisible && (hasHref || !realEl.querySelector('button')?.disabled);
+      uiBtn.disabled = !ready;
+      uiBtn.classList.toggle('is-ready', ready);
+    }
+  };
+
   let pending = false;
   const schedule = () => {
     if (pending) return;
     pending = true;
-    requestAnimationFrame(() => { pending = false; sync(); syncEnginePill(); enhanceStepInputs(); syncProgressCard(); });
+    requestAnimationFrame(() => { pending = false; sync(); syncEnginePill(); enhanceStepInputs(); syncProgressCard(); syncResultsCard(); });
   };
   const start = () => {
     new MutationObserver(schedule).observe(document.body, {
       subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'disabled', 'href'],
     });
-    setInterval(syncProgressCard, 250);
+    setInterval(() => { syncProgressCard(); syncResultsCard(); }, 250);
     schedule();
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
