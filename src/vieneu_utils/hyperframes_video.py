@@ -12,10 +12,13 @@ import html
 import json
 import math
 import os
+import queue
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -26,38 +29,67 @@ import numpy as np
 import soundfile as sf
 
 
+# Labels are kept short so they fit Gradio dropdowns at phone/tablet widths;
+# the longer explanation lives in each dropdown's `info=` text.
 ASPECT_PRESETS = {
-    "📱 TikTok / Reels / Shorts (9:16 · 1080×1920)": (1080, 1920, "portrait"),
-    "📺 YouTube / Ngang (16:9 · 1920×1080)": (1920, 1080, "landscape"),
-    "🟦 Vuông / Facebook Feed (1:1 · 1080×1080)": (1080, 1080, "square"),
+    "📱 TikTok / Shorts 9:16": (1080, 1920, "portrait"),
+    "📺 YouTube 16:9": (1920, 1080, "landscape"),
+    "🟦 Vuông 1:1": (1080, 1080, "square"),
 }
 
 VISUAL_THEMES = {
-    "🌙 Đêm trăng & Đom đóm (Thiền ngủ / Tâm Từ)": "moonlight",
-    "🕯️ Ánh nến vàng ấm (Sách đêm & Trà ấm)": "candlelight",
-    "🌧️ Mưa đêm tĩnh lặng (Thư giãn sâu)": "night_rain",
-    "🌅 Bình minh an yên (Chữa lành & Năng lượng)": "dawn_glow",
-    "🖼️ Ảnh / Video nền tự tải lên (Ken Burns mượt)": "custom_media",
+    "🌙 Đêm trăng & Đom đóm": "moonlight",
+    "🕯️ Ánh nến vàng ấm": "candlelight",
+    "🌧️ Mưa đêm tĩnh lặng": "night_rain",
+    "🌅 Bình minh an yên": "dawn_glow",
+    "🖼️ Ảnh / Video nền của bạn": "custom_media",
 }
 
 CAPTION_STYLES = {
-    "✨ Thẻ mờ sang trọng (Chữ trắng kem · Dễ đọc nhất)": "card_warm",
-    "🌟 Chữ vàng hổ phách nổi bật (TikTok Storytelling)": "amber_glow",
-    "🧘 Tối giản thanh lịch (Chữ serif nghệ thuật)": "serif_calm",
+    "✨ Thẻ mờ chữ trắng": "card_warm",
+    "🌟 Chữ vàng nổi bật": "amber_glow",
+    "🧘 Serif thanh lịch": "serif_calm",
 }
 
 BGM_PRESETS = {
-    "🎹 Tự tạo nhạc nền Thiền êm dịu (Warm Ambient 432Hz)": "synth_meditation",
-    "🌧️ Tự tạo tiếng Mưa đêm dịu nhẹ + Chuông gió ấm": "synth_rain",
-    "📂 Dùng file nhạc nền tự tải lên (.mp3 / .wav)": "custom_bgm",
-    "🔇 Không dùng nhạc nền (Chỉ giọng đọc)": "none",
+    "🎹 Nhạc Thiền 432Hz (tự tạo)": "synth_meditation",
+    "🌧️ Mưa đêm + Chuông gió (tự tạo)": "synth_rain",
+    "📂 File nhạc của bạn": "custom_bgm",
+    "🔇 Không nhạc nền": "none",
 }
 
 RENDER_QUALITIES = {
-    "⚡ Nhanh / Xem thử (24 fps · Draft — nhanh gấp ~2 lần)": ("draft", 24),
-    "✨ Chuẩn đăng TikTok / YouTube (30 fps · Sắc nét)": ("looks", 30),
-    "💎 Chất lượng tối đa (30 fps · Delivery Master)": ("delivery", 30),
+    "⚡ Nhanh · Draft 24fps": ("draft", 24),
+    "✨ Chuẩn đăng · 30fps": ("looks", 30),
+    "💎 Tối đa · Master 30fps": ("delivery", 30),
 }
+
+PREVIEW_SECONDS = 5.0
+
+# Render-time model: seconds ≈ overhead + video_seconds × factor. Defaults were measured on a
+# Windows ARM64 laptop (draft: 8.4s video → 29–33s, 9.8s → 50s); `record_render_speed` refines
+# them with an exponential moving average after every successful render in this process.
+_RENDER_OVERHEAD_SEC = 12.0
+_RENDER_FACTORS = {"draft": 3.8, "looks": 5.5, "delivery": 7.0}
+
+
+def estimate_render_seconds(video_seconds: float, quality_flag: str) -> int:
+    """Rough wall-clock estimate for rendering `video_seconds` of video at `quality_flag`."""
+    factor = _RENDER_FACTORS.get(quality_flag, _RENDER_FACTORS["looks"])
+    return int(round(_RENDER_OVERHEAD_SEC + max(0.0, video_seconds) * factor))
+
+
+def record_render_speed(video_seconds: float, quality_flag: str, render_seconds: float) -> None:
+    """Fold a measured render time into the estimate for this quality (EMA, alpha 0.5)."""
+    if video_seconds <= 0.5 or render_seconds <= 0 or quality_flag not in _RENDER_FACTORS:
+        return
+    measured = max(0.5, (render_seconds - _RENDER_OVERHEAD_SEC) / video_seconds)
+    _RENDER_FACTORS[quality_flag] = round(0.5 * _RENDER_FACTORS[quality_flag] + 0.5 * measured, 3)
+
+
+def format_eta(seconds: float) -> str:
+    seconds = int(max(0, seconds))
+    return f"{seconds // 60} phút {seconds % 60:02d}s" if seconds >= 60 else f"{seconds}s"
 
 
 @dataclass
@@ -137,7 +169,18 @@ def build_hyperframes_env() -> dict:
 
 
 def resolve_hyperframes_cmd() -> List[str]:
-    """Resolve the HyperFrames CLI command (preferring the installed skill launcher)."""
+    """
+    Resolve the HyperFrames CLI command. Order:
+    `$HYPERFRAMES_CMD` override -> `hyperframes` on PATH -> local skill launcher -> `npx hyperframes`.
+    """
+    override = os.environ.get("HYPERFRAMES_CMD", "").strip()
+    if override:
+        return shlex.split(override, posix=(os.name != "nt"))
+
+    hf_bin = shutil.which("hyperframes")
+    if hf_bin:
+        return [hf_bin]
+
     skill_launcher = os.path.join(
         os.path.expanduser("~"), ".gemini", "config", "skills", "hyperframes", "scripts", "plugin-cli.mjs"
     )
@@ -145,12 +188,51 @@ def resolve_hyperframes_cmd() -> List[str]:
     if os.path.isfile(skill_launcher):
         return [node_bin, skill_launcher]
 
-    hf_bin = shutil.which("hyperframes")
-    if hf_bin:
-        return [hf_bin]
-
     npx_bin = shutil.which("npx") or "npx"
     return [npx_bin, "hyperframes"]
+
+
+def check_hyperframes_ready() -> Tuple[bool, str]:
+    """Cheap preflight: verify Node, FFmpeg and a HyperFrames launcher are reachable."""
+    env = build_hyperframes_env()
+    path = env.get("PATH", "")
+    missing: List[str] = []
+    if shutil.which("node", path=path) is None:
+        missing.append("Node.js")
+    if shutil.which("ffmpeg", path=path) is None:
+        missing.append("FFmpeg")
+    cmd = resolve_hyperframes_cmd()
+    # The `npx hyperframes` fallback would download the CLI on every render (and fails
+    # offline), so only an installed launcher counts as ready.
+    is_npx_fallback = len(cmd) >= 2 and cmd[1] == "hyperframes" and "npx" in os.path.basename(cmd[0]).lower()
+    if is_npx_fallback or not (os.path.isfile(cmd[0]) or shutil.which(cmd[0], path=path)):
+        missing.append("HyperFrames CLI")
+    browser_path = os.environ.get("HYPERFRAMES_BROWSER_PATH", "").strip()
+    if browser_path and not os.path.isfile(browser_path):
+        missing.append(f"Chrome/Chromium ({browser_path})")
+    if missing:
+        return False, (
+            "⚠️ Máy chủ thiếu " + ", ".join(missing) + " nên chưa thể xuất Video MP4. "
+            "Cài Node.js + `npm i -g hyperframes` + FFmpeg rồi khởi động lại Studio."
+        )
+    return True, "🟢 HyperFrames sẵn sàng (Node.js · FFmpeg · CLI)."
+
+
+def _kill_process_tree(proc: subprocess.Popen) -> None:
+    """Terminate a render process and its headless-Chrome children."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=10)
+        else:
+            proc.terminate()
+        proc.wait(timeout=5)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -454,18 +536,25 @@ def _build_captions_scene_html(
 
     cue_divs: List[str] = []
     cue_js: List[str] = []
+    # Cues closer than this are treated as one continuous sentence flow: the caption
+    # switches instantly (hard cut) instead of fading out/in, so it never "blinks".
+    hard_cut_gap = 0.30
+    prev_hard_cut = False
 
     for idx, cue in enumerate(cues):
         c_start = round(max(0.15, cue.start + voice_offset), 3)
         c_end = round(min(total_dur - 0.08, cue.end + voice_offset), 3)
+        hard_cut_next = False
         # Prevent overlap with the next cue so two groups never appear simultaneously
         if idx + 1 < len(cues):
             next_start = round(max(0.15, cues[idx + 1].start + voice_offset), 3)
-            if c_end > next_start - 0.04:
-                c_end = round(max(c_start + 0.25, next_start - 0.04), 3)
+            if next_start - c_end < hard_cut_gap:
+                c_end = next_start
+                hard_cut_next = True
 
         dur = round(c_end - c_start, 3)
         if dur <= 0.15:
+            prev_hard_cut = False
             continue
 
         cid = f"cap-grp-{idx}"
@@ -487,11 +576,20 @@ def _build_captions_scene_html(
         fade_in_d = round(min(0.22, dur * 0.28), 3)
         fade_out_d = round(min(0.16, dur * 0.22), 3)
         fade_out_t = round(max(c_start + fade_in_d, c_end - fade_out_d), 3)
-        cue_js.append(
-            f'tl.fromTo("#{inner_id}", {{ opacity: 0, y: 14 }}, {{ opacity: 1, y: 0, duration: {fade_in_d}, ease: "power2.out" }}, {c_start:.3f});\n'
-            f'    tl.to("#{inner_id}", {{ opacity: 0, duration: {fade_out_d}, ease: "power2.in" }}, {fade_out_t:.3f});\n'
-            f'    tl.set("#{inner_id}", {{ opacity: 0, visibility: "hidden" }}, {c_end:.3f});'
-        )
+        js_lines: List[str] = []
+        if prev_hard_cut:
+            js_lines.append(f'tl.set("#{inner_id}", {{ opacity: 1, y: 0 }}, {c_start:.3f});')
+        else:
+            js_lines.append(
+                f'tl.fromTo("#{inner_id}", {{ opacity: 0, y: 14 }}, {{ opacity: 1, y: 0, duration: {fade_in_d}, ease: "power2.out" }}, {c_start:.3f});'
+            )
+        if not hard_cut_next:
+            js_lines.append(
+                f'tl.to("#{inner_id}", {{ opacity: 0, duration: {fade_out_d}, ease: "power2.in" }}, {fade_out_t:.3f});'
+            )
+        js_lines.append(f'tl.set("#{inner_id}", {{ opacity: 0, visibility: "hidden" }}, {c_end:.3f});')
+        cue_js.append("\n    ".join(js_lines))
+        prev_hard_cut = hard_cut_next
 
     cues_markup = "\n    ".join(cue_divs)
     cues_anim = "\n    ".join(cue_js)
@@ -531,6 +629,7 @@ def _build_root_index_html(
     bgm_rel: str,
     bgm_volume: float,
     voice_offset: float = 0.4,
+    fps: int = 30,
 ) -> str:
     """Build `index.html` mounting `scene-bg`, `captions`, `voiceover`, and optional `bgm`."""
     bgm_tag = (
@@ -575,7 +674,7 @@ def _build_root_index_html(
       data-composition-id="main"
       data-start="0"
       data-duration="{total_dur:.3f}"
-      data-fps="30"
+      data-fps="{int(fps)}"
       data-width="{width}"
       data-height="{height}"
       data-no-timeline="true"
@@ -629,22 +728,26 @@ def _build_root_index_html(
 def render_hyperframes_mp4(
     voice_wav_path: str,
     srt_path: Optional[str],
-    aspect_label: str = "📱 TikTok / Reels / Shorts (9:16 · 1080×1920)",
-    theme_label: str = "🌙 Đêm trăng & Đom đóm (Thiền ngủ / Tâm Từ)",
-    caption_style_label: str = "✨ Thẻ mờ sang trọng (Chữ trắng kem · Dễ đọc nhất)",
-    bgm_label: str = "🎹 Tự tạo nhạc nền Thiền êm dịu (Warm Ambient 432Hz)",
+    aspect_label: str = "📱 TikTok / Shorts 9:16",
+    theme_label: str = "🌙 Đêm trăng & Đom đóm",
+    caption_style_label: str = "✨ Thẻ mờ chữ trắng",
+    bgm_label: str = "🎹 Nhạc Thiền 432Hz (tự tạo)",
     bgm_volume_pct: float = 14.0,
     custom_bgm_path: Optional[str] = None,
     custom_bg_media_path: Optional[str] = None,
     title_text: str = "",
     subtitle_badge: str = "",
-    quality_label: str = "✨ Chuẩn đăng TikTok / YouTube (30 fps · Sắc nét)",
+    quality_label: str = "✨ Chuẩn đăng · 30fps",
     output_dir: Optional[str] = None,
     stop_check: Optional[Callable[[], bool]] = None,
+    preview_seconds: Optional[float] = None,
 ) -> Generator[Tuple[Optional[str], str, Optional[str]], None, None]:
     """
     Generator yielding `(mp4_path_or_None, status_message, project_dir)` as it builds
     and renders a complete HyperFrames MP4 video.
+
+    `preview_seconds` renders only the first N seconds at Draft quality (voice is trimmed
+    too) so users can check the look in a fraction of the full render time.
     """
     if not voice_wav_path or not os.path.exists(voice_wav_path):
         yield None, "❌ Không tìm thấy file giọng đọc (.wav) để tạo video.", None
@@ -655,12 +758,18 @@ def render_hyperframes_mp4(
     cap_style_key = CAPTION_STYLES.get(caption_style_label, "card_warm")
     bgm_mode = BGM_PRESETS.get(bgm_label, "synth_meditation")
     quality_flag, fps = RENDER_QUALITIES.get(quality_label, ("looks", 30))
+    is_preview = bool(preview_seconds and preview_seconds > 0)
+    if is_preview:
+        quality_flag, fps = "draft", 24
 
     info = sf.info(voice_wav_path)
     voice_dur = float(info.duration)
     voice_offset = 0.40
     tail_sec = 2.00
     total_dur = round(voice_offset + voice_dur + tail_sec, 3)
+    if is_preview:
+        total_dur = round(min(total_dur, float(preview_seconds)), 3)
+        voice_dur = max(0.1, min(voice_dur, total_dur - voice_offset))
 
     base_out_dir = output_dir or os.path.join(tempfile.gettempdir(), "vieneu_tts_outputs")
     os.makedirs(base_out_dir, exist_ok=True)
@@ -682,18 +791,26 @@ def render_hyperframes_mp4(
         env=env,
         timeout=60,
     )
-    if init_proc.returncode != 0 and not os.path.isdir(proj_dir):
+    if init_proc.returncode != 0:
         err_tail = (init_proc.stderr or init_proc.stdout or "")[-400:]
-        yield None, f"❌ Không thể khởi tạo HyperFrames: {err_tail}", None
-        return
+        if not os.path.isdir(proj_dir):
+            yield None, f"❌ Không thể khởi tạo HyperFrames: {err_tail}", None
+            return
+        # Partial scaffold: we overwrite all composition files below, so continue but surface it.
+        yield None, f"⚠️ HyperFrames init báo lỗi (mã {init_proc.returncode}), vẫn tiếp tục dựng: {err_tail[-160:]}", proj_dir
 
     assets_dir = os.path.join(proj_dir, "assets")
     comp_dir = os.path.join(proj_dir, "compositions")
     os.makedirs(assets_dir, exist_ok=True)
     os.makedirs(comp_dir, exist_ok=True)
 
-    # Copy voiceover WAV
-    shutil.copy2(voice_wav_path, os.path.join(assets_dir, "voice.wav"))
+    # Copy voiceover WAV (trimmed in preview mode so the audio track matches the short video)
+    voice_dst = os.path.join(assets_dir, "voice.wav")
+    if is_preview:
+        wav_data, wav_sr = sf.read(voice_wav_path, frames=int(round(voice_dur * info.samplerate)), always_2d=False)
+        sf.write(voice_dst, wav_data, wav_sr, subtype="PCM_16")
+    else:
+        shutil.copy2(voice_wav_path, voice_dst)
 
     # Prepare optional custom background media
     custom_media_rel = None
@@ -756,6 +873,7 @@ def render_hyperframes_mp4(
         bgm_rel=bgm_rel,
         bgm_volume=bgm_vol,
         voice_offset=voice_offset,
+        fps=fps,
     )
 
     Path(comp_dir, "scene-bg.html").write_text(bg_html, encoding="utf-8")
@@ -795,7 +913,8 @@ def render_hyperframes_mp4(
         return
 
     # Step 3: Render to MP4 with live progress polling
-    mp4_filename = f"vieneu_video_{width}x{height}_{int(time.time())}.mp4"
+    suffix = "_preview" if is_preview else ""
+    mp4_filename = f"vieneu_video_{width}x{height}_{int(time.time())}{suffix}.mp4"
     mp4_out_path = os.path.abspath(os.path.join(base_out_dir, mp4_filename))
 
     render_args = hf_cmd + [
@@ -805,13 +924,15 @@ def render_hyperframes_mp4(
         "--fps",
         str(fps),
         "--workers",
-        "2",
+        # Each worker is a headless Chrome (~256 MB); low-RAM hosts can set HYPERFRAMES_WORKERS=1.
+        os.environ.get("HYPERFRAMES_WORKERS", "2"),
         "--output",
         mp4_out_path,
     ]
 
     t_render_start = time.time()
-    yield None, f"🎥 Đang render MP4 ({width}×{height} @ {fps}fps · chế độ {quality_flag})... Vui lòng chờ...", proj_dir
+    eta0 = format_eta(estimate_render_seconds(total_dur, quality_flag))
+    yield None, f"🎥 Đang render MP4 ({width}×{height} @ {fps}fps · chế độ {quality_flag} · ước tính ~{eta0})... Vui lòng chờ...", proj_dir
 
     proc = subprocess.Popen(
         render_args,
@@ -824,6 +945,23 @@ def render_hyperframes_mp4(
         env=env,
     )
 
+    # Read stdout on a daemon thread so the loop below can poll stop/timeout even
+    # while the CLI is silent (readline() would otherwise block indefinitely).
+    line_q: "queue.Queue[Optional[str]]" = queue.Queue()
+
+    def _pump_stdout() -> None:
+        try:
+            if proc.stdout:
+                for raw in proc.stdout:
+                    line_q.put(raw)
+        except Exception:
+            pass
+        finally:
+            line_q.put(None)
+
+    threading.Thread(target=_pump_stdout, name="hf-render-stdout", daemon=True).start()
+    render_timeout = 300.0 + 3.0 * total_dur * (fps / 24.0)
+
     last_line = ""
     phase_names = {
         "compile": "Biên dịch bố cục & tải font tiếng Việt",
@@ -834,62 +972,71 @@ def render_hyperframes_mp4(
         "encode": "Mã hóa video H.264 sắc nét",
         "assemble": "Đóng gói file MP4 hoàn chỉnh",
     }
+    stream_done = False
     try:
-        while proc.poll() is None:
+        while not stream_done:
             if stop_check and stop_check():
-                proc.terminate()
-                try:
-                    proc.wait(timeout=5)
-                except Exception:
-                    proc.kill()
+                _kill_process_tree(proc)
                 yield None, "⏹️ Đã dừng render video MP4.", proj_dir
                 return
+            if time.time() - t_render_start > render_timeout:
+                _kill_process_tree(proc)
+                yield None, f"❌ Render MP4 quá thời gian cho phép ({int(render_timeout)}s) nên đã dừng.", proj_dir
+                return
 
-            if proc.stdout:
-                line = proc.stdout.readline()
-                if line and line.strip():
-                    clean_ln = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
-                    if clean_ln.startswith("@hf-progress "):
-                        try:
-                            payload = json.loads(clean_ln[len("@hf-progress ") :].strip())
-                            pct = int(payload.get("pct", 0))
-                            code = payload.get("code", "")
-                            done_f = payload.get("done")
-                            tot_f = payload.get("total")
-                            elapsed = time.time() - t_render_start
-                            eta_txt = ""
-                            if pct >= 8 and elapsed > 2.0:
-                                est_rem = max(1, int(round(elapsed * (100 - pct) / max(pct, 1))))
-                                eta_txt = f" · Còn khoảng ~{est_rem}s"
-                            detail = f" ({done_f}/{tot_f})" if (done_f is not None and tot_f and code == "capture") else ""
-                            label_vi = phase_names.get(code, "Đang xử lý")
-                            yield None, f"🎥 Đang xuất MP4: {pct}% — {label_vi}{detail} (Đã chạy {int(elapsed)}s{eta_txt})", proj_dir
-                        except Exception:
-                            pass
-                    elif not clean_ln.startswith("[INFO]") and not clean_ln.startswith("[hyperframes]") and not clean_ln.startswith("@hf-result"):
-                        last_line = clean_ln
-            else:
-                time.sleep(0.4)
+            try:
+                line = line_q.get(timeout=0.3)
+            except queue.Empty:
+                continue
+            if line is None:
+                stream_done = True
+                continue
+            if line.strip():
+                clean_ln = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
+                if clean_ln.startswith("@hf-progress "):
+                    try:
+                        payload = json.loads(clean_ln[len("@hf-progress ") :].strip())
+                        pct = int(payload.get("pct", 0))
+                        code = payload.get("code", "")
+                        done_f = payload.get("done")
+                        tot_f = payload.get("total")
+                        elapsed = time.time() - t_render_start
+                        eta_txt = ""
+                        if pct >= 8 and elapsed > 2.0:
+                            est_rem = max(1, int(round(elapsed * (100 - pct) / max(pct, 1))))
+                            eta_txt = f" · Còn khoảng ~{est_rem}s"
+                        detail = f" ({done_f}/{tot_f})" if (done_f is not None and tot_f and code == "capture") else ""
+                        label_vi = phase_names.get(code, "Đang xử lý")
+                        yield None, f"🎥 Đang xuất MP4: {pct}% — {label_vi}{detail} (Đã chạy {int(elapsed)}s{eta_txt})", proj_dir
+                    except Exception:
+                        pass
+                elif not clean_ln.startswith("[INFO]") and not clean_ln.startswith("[hyperframes]") and not clean_ln.startswith("@hf-result"):
+                    last_line = clean_ln
 
-        rem = proc.stdout.read() if proc.stdout else ""
-        if rem:
-            for ln in rem.splitlines():
-                c_ln = re.sub(r"\x1b\[[0-9;]*m", "", ln).strip()
-                if c_ln and not c_ln.startswith("[INFO]"):
-                    last_line = c_ln
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            _kill_process_tree(proc)
     finally:
+        # Also runs on GeneratorExit when the Gradio event is cancelled mid-render.
+        _kill_process_tree(proc)
         if proc.stdout:
-            proc.stdout.close()
+            try:
+                proc.stdout.close()
+            except Exception:
+                pass
 
     if proc.returncode != 0 or not os.path.exists(mp4_out_path) or os.path.getsize(mp4_out_path) == 0:
         yield None, f"❌ Render MP4 thất bại (mã {proc.returncode}): {last_line}", proj_dir
         return
 
     render_dt = time.time() - t_render_start
+    record_render_speed(total_dur, quality_flag, render_dt)
     size_mb = os.path.getsize(mp4_out_path) / (1024 * 1024)
+    done_lbl = f"👀 Xem thử {total_dur:.0f}s đầu đã sẵn sàng" if is_preview else "✅ Xuất Video MP4 hoàn tất"
     yield (
         mp4_out_path,
-        f"✅ Xuất Video MP4 hoàn tất! ({width}×{height} · {total_dur:.1f}s · {size_mb:.1f} MB · Render trong {render_dt:.1f}s)",
+        f"{done_lbl}! ({width}×{height} · {total_dur:.1f}s · {size_mb:.1f} MB · Render trong {render_dt:.1f}s)",
         proj_dir,
     )
 
